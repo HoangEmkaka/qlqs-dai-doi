@@ -48,11 +48,13 @@ public class SoDangKyController : BaseApiController
     {
         var (p, ps) = ParsePaging(page, pageSize, all);
         var effMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : madv;
+        var ownMaqn = CurrentUser.VaiTro == Roles.QuanNhan ? (CurrentUser.MaQN ?? "__NONE__") : null;
         const string fromWhere = @"
             FROM dbo.DANGKYRANGOAI r
             INNER JOIN dbo.QUANNHAN q ON q.maqn = r.maqn
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
-            WHERE (@tuNgay IS NULL OR r.ngaydk >= @tuNgay)
+            WHERE (@ownMaqn IS NULL OR r.maqn = @ownMaqn)
+              AND (@tuNgay IS NULL OR r.ngaydk >= @tuNgay)
               AND (@denNgay IS NULL OR r.ngaydk <= @denNgay)
               AND (@madv IS NULL OR @madv = '' OR q.madv = @madv)
               AND (@tt IS NULL OR @tt = '' OR r.trangthai_luot = @tt)
@@ -65,7 +67,7 @@ public class SoDangKyController : BaseApiController
                       CASE WHEN r.tgdi IS NOT NULL AND r.tgve IS NULL AND r.tghenve < GETDATE() THEN 1 ELSE 0 END AS dangQuaGio
                {fromWhere}",
             "r.ngaydk DESC, r.madkrn DESC",
-            new { tuNgay, denNgay, madv = effMadv, tt = trangthai, search = search?.Trim() },
+            new { ownMaqn, tuNgay, denNgay, madv = effMadv, tt = trangthai, search = search?.Trim() },
             p, ps);
         return OkPaged(paged);
     }
@@ -73,6 +75,7 @@ public class SoDangKyController : BaseApiController
     [HttpGet("ra-ngoai/qua-gio")]
     public async Task<IActionResult> GetQuaGioChuaVe([FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.DANGKYRANGOAI r
@@ -93,6 +96,7 @@ public class SoDangKyController : BaseApiController
     [HttpGet("ra-ngoai/mb01")]
     public async Task<IActionResult> PrintMb01([FromQuery] DateTime? tuNgay = null, [FromQuery] DateTime? denNgay = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var from = tuNgay ?? DateTime.Today.AddDays(-30);
         var to = denNgay ?? DateTime.Today.AddDays(1);
         var rows = await _db.ExecuteSpAsync("dbo.sp_MB01_SoRaVaoDoanhTrai", new { TuNgay = from, DenNgay = to });
@@ -102,9 +106,9 @@ public class SoDangKyController : BaseApiController
     [HttpPost("ra-ngoai")]
     public async Task<IActionResult> CreateRaNgoai([FromBody] CreateRaNgoaiDto dto)
     {
-        RequireRoles(Roles.InternalStaff);
         if (string.IsNullOrWhiteSpace(dto.Maqn) || string.IsNullOrWhiteSpace(dto.Lydo))
             throw AppException.BadRequest("Mã quân nhân và lý do ra ngoài là bắt buộc.");
+        EnforceSelfScope(dto.Maqn.Trim());
 
         var madkrn = await _db.RunInTransactionAsync(async (conn, tx) =>
         {
@@ -120,7 +124,8 @@ public class SoDangKyController : BaseApiController
                 throw AppException.Conflict("Quân nhân này đã có một lượt đề xuất/đăng ký ra ngoài chưa hoàn tất.");
 
             var id = await _audit.NextCodeAsync(conn, tx, "DANGKYRANGOAI", "madkrn", "RN", 3);
-            var status = CurrentUser.VaiTro == Roles.LopTruong ? "CHO_TRUC_BAN" : "CHO_DUYET";
+            var isProposal = CurrentUser.VaiTro is Roles.LopTruong or Roles.QuanNhan;
+            var status = isProposal ? "CHO_TRUC_BAN" : "CHO_DUYET";
             await _db.ExecuteAsync(@"
                 INSERT INTO dbo.DANGKYRANGOAI
                     (madkrn, maqn, sothe, ngaydk, lydo, tgdi, tghenve, tgve, chihuyduyet, ghichu, trangthai_luot, maqn_dexuat, maqn_trucban)
@@ -135,11 +140,11 @@ public class SoDangKyController : BaseApiController
                     tghenve = dto.Tghenve,
                     ghichu = dto.Ghichu?.Trim(),
                     status,
-                    dexuat = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaQN : null,
+                    dexuat = isProposal ? CurrentUser.MaQN : null,
                     trucban = CurrentUser.VaiTro == Roles.TrucBan ? CurrentUser.MaQN : null
                 }, conn, tx);
 
-            var actionCode = CurrentUser.VaiTro == Roles.LopTruong ? "02.01.01_DE_XUAT_RA_NGOAI" : "01.01.02_LAP_SO_MB01";
+            var actionCode = isProposal ? "02.01.01_DE_XUAT_RA_NGOAI" : "01.01.02_LAP_SO_MB01";
             await _audit.WriteAuditAsync(CurrentUser, actionCode, "DANGKYRANGOAI", id, $"Đăng ký ra ngoài cho {soldier["hoten"]}: {dto.Lydo}", conn, tx);
             return id;
         });
@@ -329,11 +334,13 @@ public class SoDangKyController : BaseApiController
     {
         var (p, ps) = ParsePaging(page, pageSize, all);
         var effMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : madv;
+        var ownMaqn = CurrentUser.VaiTro == Roles.QuanNhan ? (CurrentUser.MaQN ?? "__NONE__") : null;
         const string fromWhere = @"
             FROM dbo.DANGKYKHAMBENH k
             INNER JOIN dbo.QUANNHAN q ON q.maqn = k.maqn
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
-            WHERE (@tuNgay IS NULL OR k.ngaykham >= @tuNgay)
+            WHERE (@ownMaqn IS NULL OR k.maqn = @ownMaqn)
+              AND (@tuNgay IS NULL OR k.ngaykham >= @tuNgay)
               AND (@denNgay IS NULL OR k.ngaykham <= @denNgay)
               AND (@madv IS NULL OR @madv = '' OR q.madv = @madv)
               AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%' OR k.noi_dieu_tri LIKE N'%' + @search + N'%')";
@@ -345,7 +352,7 @@ public class SoDangKyController : BaseApiController
                       k.trangthai_luot, k.muc_riengtu, k.noi_dieu_tri
                {fromWhere}",
             "k.ngaykham DESC, k.makb DESC",
-            new { tuNgay, denNgay, madv = effMadv, search = search?.Trim() },
+            new { ownMaqn, tuNgay, denNgay, madv = effMadv, search = search?.Trim() },
             p, ps);
 
         foreach (var r in paged.Items)
@@ -365,6 +372,7 @@ public class SoDangKyController : BaseApiController
     [HttpGet("kham-benh/mb02")]
     public async Task<IActionResult> PrintMb02([FromQuery] DateTime? tuNgay = null, [FromQuery] DateTime? denNgay = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var from = tuNgay ?? DateTime.Today.AddDays(-60);
         var to = denNgay ?? DateTime.Today.AddDays(1);
         var rows = await _db.ExecuteSpAsync("dbo.sp_MB02_SoKhamChuaBenh", new { TuNgay = from, DenNgay = to });
@@ -374,9 +382,9 @@ public class SoDangKyController : BaseApiController
     [HttpPost("kham-benh")]
     public async Task<IActionResult> CreateKhamBenh([FromBody] CreateKhamBenhDto dto)
     {
-        RequireRoles(Roles.InternalStaff);
         if (string.IsNullOrWhiteSpace(dto.Maqn) || string.IsNullOrWhiteSpace(dto.Canbenh))
             throw AppException.BadRequest("Mã quân nhân và căn bệnh/triệu chứng là bắt buộc.");
+        EnforceSelfScope(dto.Maqn.Trim());
 
         var makb = await _db.RunInTransactionAsync(async (conn, tx) =>
         {
@@ -505,11 +513,13 @@ public class SoDangKyController : BaseApiController
     {
         var (p, ps) = ParsePaging(page, pageSize, all);
         var effMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : madv;
+        var ownMaqn = CurrentUser.VaiTro == Roles.QuanNhan ? (CurrentUser.MaQN ?? "__NONE__") : null;
         const string fromWhere = @"
             FROM dbo.DANGKYTIEPKHACH t
             INNER JOIN dbo.QUANNHAN q ON q.maqn = t.maqn
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
-            WHERE (@tuNgay IS NULL OR t.ngaytiep >= @tuNgay)
+            WHERE (@ownMaqn IS NULL OR t.maqn = @ownMaqn)
+              AND (@tuNgay IS NULL OR t.ngaytiep >= @tuNgay)
               AND (@denNgay IS NULL OR t.ngaytiep <= @denNgay)
               AND (@madv IS NULL OR @madv = '' OR q.madv = @madv)
               AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR t.ten_khach LIKE N'%' + @search + N'%' OR t.vitri LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%')";
@@ -520,7 +530,7 @@ public class SoDangKyController : BaseApiController
                       t.gio_hen_ketthuc, t.chihuyduyet, t.trangthai_luot, t.ghichu
                {fromWhere}",
             "t.ngaytiep DESC, t.matk DESC",
-            new { tuNgay, denNgay, madv = effMadv, search = search?.Trim() },
+            new { ownMaqn, tuNgay, denNgay, madv = effMadv, search = search?.Trim() },
             p, ps);
         return OkPaged(paged);
     }
@@ -528,6 +538,7 @@ public class SoDangKyController : BaseApiController
     [HttpGet("tiep-khach/mb03")]
     public async Task<IActionResult> PrintMb03([FromQuery] DateTime? tuNgay = null, [FromQuery] DateTime? denNgay = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var from = tuNgay ?? DateTime.Today.AddDays(-30);
         var to = denNgay ?? DateTime.Today.AddDays(1);
         var rows = await _db.ExecuteSpAsync("dbo.sp_MB03_SoTiepKhach", new { TuNgay = from, DenNgay = to });
@@ -537,9 +548,9 @@ public class SoDangKyController : BaseApiController
     [HttpPost("tiep-khach")]
     public async Task<IActionResult> CreateTiepKhach([FromBody] CreateTiepKhachDto dto)
     {
-        RequireRoles(Roles.InternalStaff);
         if (string.IsNullOrWhiteSpace(dto.Maqn) || string.IsNullOrWhiteSpace(dto.Vitri) || string.IsNullOrWhiteSpace(dto.Quanhe))
             throw AppException.BadRequest("Thiếu vị trí tiếp khách hoặc quan hệ của khách với quân nhân (ràng buộc 01.03.02).");
+        EnforceSelfScope(dto.Maqn.Trim());
 
         var matk = await _db.RunInTransactionAsync(async (conn, tx) =>
         {

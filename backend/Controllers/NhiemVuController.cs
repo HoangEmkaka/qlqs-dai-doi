@@ -48,10 +48,12 @@ public class NhiemVuController : BaseApiController
         [FromQuery] bool? all = null)
     {
         var (p, ps) = ParsePaging(page, pageSize, all);
+        var ownMaqn = CurrentUser.VaiTro == Roles.QuanNhan ? (CurrentUser.MaQN ?? "__NONE__") : null;
         const string fromWhere = @"
             FROM dbo.PHIEUHUYDONG p
             INNER JOIN dbo.QUANNHAN tb ON tb.maqn = p.matrucban
-            WHERE (@tt IS NULL OR @tt = '' OR p.trangthai = @tt)
+            WHERE (@ownMaqn IS NULL OR EXISTS (SELECT 1 FROM dbo.CT_PHIEUHUYDONG c WHERE c.sophieu = p.sophieu AND c.maqn = @ownMaqn))
+              AND (@tt IS NULL OR @tt = '' OR p.trangthai = @tt)
               AND (@search IS NULL OR @search = '' OR p.tennv LIKE N'%' + @search + N'%' OR p.diadiem LIKE N'%' + @search + N'%' OR p.phamvi LIKE N'%' + @search + N'%' OR tb.hoten LIKE N'%' + @search + N'%')";
         var paged = await _db.QueryPagedAsync(
             $"SELECT COUNT(*) {fromWhere}",
@@ -62,7 +64,7 @@ public class NhiemVuController : BaseApiController
                       (SELECT COUNT(*) FROM dbo.CT_PHIEUHUYDONG c WHERE c.sophieu = p.sophieu AND c.tinhtrang = N'Đang thực hiện') AS soDangThucHien
                {fromWhere}",
             "p.ngaylap DESC, p.sophieu DESC",
-            new { tt = trangthai, search = search?.Trim() },
+            new { ownMaqn, tt = trangthai, search = search?.Trim() },
             p, ps);
         return OkPaged(paged);
     }
@@ -86,12 +88,19 @@ public class NhiemVuController : BaseApiController
             WHERE c.sophieu = @sophieu
             ORDER BY c.maqn", new { sophieu });
 
+        if (CurrentUser.VaiTro == Roles.QuanNhan &&
+            !members.Any(m => string.Equals(m["maqn"]?.ToString(), CurrentUser.MaQN, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw AppException.Forbidden("Bạn không thuộc danh sách thực hiện nhiệm vụ này.");
+        }
+
         return OkResult(new { phieu = info, chiTiet = members });
     }
 
     [HttpGet("{sophieu}/mb06")]
     public async Task<IActionResult> PrintMb06(string sophieu)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var header = (await _db.ExecuteSpAsync("dbo.sp_MB06_ThongTinPhieu", new { SoPhieu = sophieu })).FirstOrDefault()
             ?? throw AppException.NotFound("Không tìm thấy phiếu huy động.");
         var details = await _db.ExecuteSpAsync("dbo.sp_MB06_ChiTietLucLuong", new { SoPhieu = sophieu });

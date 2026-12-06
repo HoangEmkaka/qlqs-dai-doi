@@ -40,6 +40,15 @@ public abstract class BaseApiController : ControllerBase
         }
     }
 
+    protected void EnforceSelfScope(string? targetMaqn)
+    {
+        if (CurrentUser.VaiTro == Roles.QuanNhan &&
+            !string.Equals(CurrentUser.MaQN, targetMaqn, StringComparison.OrdinalIgnoreCase))
+        {
+            throw AppException.Forbidden("Quân nhân chỉ được phép thao tác trên thông tin của bản thân.");
+        }
+    }
+
     protected IActionResult OkResult<T>(T data, string? message = null, object? meta = null)
         => Ok(new ApiResponse<T>(true, data, message, meta));
 

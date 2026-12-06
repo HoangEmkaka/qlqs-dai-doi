@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, Sparkles } from 'lucide-react';
 import { api, localDateTimeInput, UserInfo } from '../api/client';
+import { getPermissions } from '../auth/permissions';
 import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
@@ -44,18 +45,19 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
 
   const [actForm, setActForm] = useState({ dongY: true, ghichu: '', sothe: '', ketluanqy: '', phaiDieuTri: false, noiDieuTri: 'BENH_XA', gio: '' });
 
-  const isCommand = user.vaiTro === 'ADMIN' || user.vaiTro === 'BP3_CHIHUY';
-  const isDutyOrCmd = isCommand || user.vaiTro === 'BP1_TRUCBAN';
-  const canCreate = user.vaiTro !== 'MT1_QUANNHAN';
+  const perm = getPermissions(user);
+  const hasRowActions = perm.canSubmitToCommander || perm.canApproveLeave || perm.canExecuteDutyLedgerActions;
 
   const loadLookups = async () => {
     try {
-      const [qnRes, cardRes] = await Promise.all([
-        api.get('/quan-nhan?trangthai=Đang quản lý&pageSize=200'),
-        api.get('/the-ra-ngoai?pageSize=200'),
-      ]);
-      setSoldiers(qnRes.data || []);
-      setCards(cardRes.data || []);
+      if (perm.canCreateLeaveEntry) {
+        const qnRes = await api.get('/quan-nhan?trangthai=Đang quản lý&pageSize=200');
+        setSoldiers(qnRes.data || []);
+      }
+      if (perm.canExecuteDutyLedgerActions) {
+        const cardRes = await api.get('/the-ra-ngoai?pageSize=200');
+        setCards(cardRes.data || []);
+      }
     } catch {
       // Handled by main data loader
     }
@@ -92,28 +94,28 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
 
   useEffect(() => {
     loadLookups();
-  }, []);
+  }, [user.username]);
 
   useEffect(() => {
     setLoading(true);
     loadRaNgoai(rnPage, rnSearch)
       .catch((e: any) => notify(e.message, 'err'))
       .finally(() => setLoading(false));
-  }, [rnPage, rnSearch]);
+  }, [rnPage, rnSearch, user.username]);
 
   useEffect(() => {
     setLoading(true);
     loadKhamBenh(kbPage, kbSearch)
       .catch((e: any) => notify(e.message, 'err'))
       .finally(() => setLoading(false));
-  }, [kbPage, kbSearch]);
+  }, [kbPage, kbSearch, user.username]);
 
   useEffect(() => {
     setLoading(true);
     loadTiepKhach(tkPage, tkSearch)
       .catch((e: any) => notify(e.message, 'err'))
       .finally(() => setLoading(false));
-  }, [tkPage, tkSearch]);
+  }, [tkPage, tkSearch, user.username]);
 
   const openApproveWithDss = async (type: string, row: any) => {
     setDssHint(null);
@@ -243,7 +245,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
       {/* Ra ngoài */}
       {subTab === 'mb01' && (
         <DataTable
-          title="Sổ Đăng Ký Quân Nhân Ra Vào Doanh Trại"
+          title={perm.isQuanNhan ? 'Lịch Sử & Đề Nghị Ra Ngoài Cá Nhân' : perm.isLopTruong ? `Đề Xuất Ra Ngoài — ${user.tenDV || 'Lớp'}` : 'Sổ Đăng Ký Quân Nhân Ra Vào Doanh Trại'}
           loading={loading}
           onRefresh={() => loadData()}
           data={raNgoai}
@@ -255,13 +257,14 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             ...rnMeta,
             onPageChange: (p) => setRnPage(p),
           }}
-          extraActions={[{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('rn') }]}
+          extraActions={perm.canPrintLedgers ? [{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('rn') }] : []}
           primaryAction={
-            canCreate
+            perm.canCreateLeaveEntry
               ? {
-                  label: user.vaiTro === 'BP2_LOPTRUONG' ? 'Đề xuất ra ngoài' : 'Thêm đăng ký ra ngoài',
+                  label: perm.isQuanNhan ? 'Gửi đề nghị ra ngoài' : perm.isLopTruong ? 'Đề xuất ra ngoài' : 'Lập đăng ký ra ngoài',
                   onClick: () => {
-                    setRnForm({ maqn: availableSoldiers[0]?.maqn || '', lydo: '', tghenve: defaultHenVe, ghichu: '' });
+                    const defaultMaqn = perm.isQuanNhan ? (user.maQN || availableSoldiers[0]?.maqn || '') : (availableSoldiers[0]?.maqn || '');
+                    setRnForm({ maqn: defaultMaqn, lydo: '', tghenve: defaultHenVe, ghichu: '' });
                     setAddOpen(true);
                   },
                 }
@@ -283,64 +286,68 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
               header: 'Trạng thái',
               render: (r) => <StatusBadge value={r.dangQuaGio ? 'QUA_GIO' : r.trangthai_luot} />,
             },
-            {
-              key: 'actions',
-              header: 'Thao tác nghiệp vụ',
-              render: (r) => (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {isDutyOrCmd && r.trangthai_luot === 'CHO_TRUC_BAN' && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await api.post(`/ra-ngoai/${r.madkrn}/trinh-duyet`);
-                          notify('Đã ghi sổ và trình Chỉ huy duyệt.');
-                          loadData();
-                        } catch (err: any) {
-                          notify(err.message, 'err');
-                        }
-                      }}
-                      className="px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800 rounded-lg hover:bg-amber-100"
-                    >
-                      Trình duyệt
-                    </button>
-                  )}
-                  {isCommand && (r.trangthai_luot === 'CHO_DUYET' || r.trangthai_luot === 'CHO_TRUC_BAN') && (
-                    <button
-                      type="button"
-                      onClick={() => openApproveWithDss('rn-duyet', r)}
-                      className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
-                    >
-                      Duyệt
-                    </button>
-                  )}
-                  {isDutyOrCmd && r.trangthai_luot === 'DA_DUYET' && !r.tgdi && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActForm({ ...actForm, sothe: availableCards[0]?.sothe || '' });
-                        setActionModal({ type: 'rn-capthe', row: r });
-                      }}
-                      className="px-2.5 py-1 text-xs font-semibold bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
-                    >
-                      Cấp thẻ
-                    </button>
-                  )}
-                  {isDutyOrCmd && r.tgdi && !r.tgve && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActForm({ ...actForm, sothe: r.sothe || '', ghichu: '' });
-                        setActionModal({ type: 'rn-ve', row: r });
-                      }}
-                      className="px-2.5 py-1 text-xs font-semibold bg-indigo-50 text-indigo-800 rounded-lg hover:bg-indigo-100"
-                    >
-                      Thu thẻ / Về
-                    </button>
-                  )}
-                </div>
-              ),
-            },
+            ...(hasRowActions
+              ? [
+                  {
+                    key: 'actions',
+                    header: 'Thao tác nghiệp vụ',
+                    render: (r: any) => (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {perm.canSubmitToCommander && r.trangthai_luot === 'CHO_TRUC_BAN' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await api.post(`/ra-ngoai/${r.madkrn}/trinh-duyet`);
+                                notify('Đã ghi sổ và trình Chỉ huy duyệt.');
+                                loadData();
+                              } catch (err: any) {
+                                notify(err.message, 'err');
+                              }
+                            }}
+                            className="px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800 rounded-lg hover:bg-amber-100"
+                          >
+                            Trình duyệt
+                          </button>
+                        )}
+                        {perm.canApproveLeave && (r.trangthai_luot === 'CHO_DUYET' || r.trangthai_luot === 'CHO_TRUC_BAN') && (
+                          <button
+                            type="button"
+                            onClick={() => openApproveWithDss('rn-duyet', r)}
+                            className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
+                          >
+                            Duyệt
+                          </button>
+                        )}
+                        {perm.canExecuteDutyLedgerActions && r.trangthai_luot === 'DA_DUYET' && !r.tgdi && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActForm({ ...actForm, sothe: availableCards[0]?.sothe || '' });
+                              setActionModal({ type: 'rn-capthe', row: r });
+                            }}
+                            className="px-2.5 py-1 text-xs font-semibold bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
+                          >
+                            Cấp thẻ
+                          </button>
+                        )}
+                        {perm.canExecuteDutyLedgerActions && r.tgdi && !r.tgve && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActForm({ ...actForm, sothe: r.sothe || '', ghichu: '' });
+                              setActionModal({ type: 'rn-ve', row: r });
+                            }}
+                            className="px-2.5 py-1 text-xs font-semibold bg-indigo-50 text-indigo-800 rounded-lg hover:bg-indigo-100"
+                          >
+                            Thu thẻ / Về
+                          </button>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       )}
@@ -348,7 +355,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
       {/* Khám bệnh */}
       {subTab === 'mb02' && (
         <DataTable
-          title="Sổ Khám Chữa Bệnh Quân Nhân"
+          title={perm.isQuanNhan ? 'Lịch Sử & Đăng Ký Khám Bệnh Cá Nhân' : perm.isLopTruong ? `Đề Xuất Khám Bệnh — ${user.tenDV || 'Lớp'}` : 'Sổ Khám Chữa Bệnh Quân Nhân'}
           loading={loading}
           onRefresh={() => loadData()}
           data={khamBenh}
@@ -360,13 +367,14 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             ...kbMeta,
             onPageChange: (p) => setKbPage(p),
           }}
-          extraActions={[{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('kb') }]}
+          extraActions={perm.canPrintLedgers ? [{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('kb') }] : []}
           primaryAction={
-            canCreate
+            perm.canCreateLeaveEntry
               ? {
-                  label: 'Thêm đăng ký khám bệnh',
+                  label: perm.isQuanNhan ? 'Đăng ký khám bệnh' : perm.isLopTruong ? 'Đề xuất khám bệnh' : 'Lập đăng ký khám bệnh',
                   onClick: () => {
-                    setKbForm({ maqn: availableSoldiers[0]?.maqn || '', canbenh: '', mucRiengtu: 'THONG_THUONG' });
+                    const defaultMaqn = perm.isQuanNhan ? (user.maQN || availableSoldiers[0]?.maqn || '') : (availableSoldiers[0]?.maqn || '');
+                    setKbForm({ maqn: defaultMaqn, canbenh: '', mucRiengtu: 'THONG_THUONG' });
                     setAddOpen(true);
                   },
                 }
@@ -383,44 +391,48 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             { key: 'tgvao', header: 'Vào B.xá/B.viện' },
             { key: 'tgra', header: 'Ra viện / Về ĐV' },
             { key: 'trangthai_luot', header: 'Trạng thái', render: (r) => <StatusBadge value={r.trangthai_luot} /> },
-            {
-              key: 'actions',
-              header: 'Thao tác',
-              render: (r) => (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {isCommand && !r.chihuyduyet && r.trangthai_luot !== 'TU_CHOI' && (
-                    <button
-                      type="button"
-                      onClick={() => openApproveWithDss('kb-duyet', r)}
-                      className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
-                    >
-                      Duyệt khám
-                    </button>
-                  )}
-                  {isDutyOrCmd && r.chihuyduyet && !r.ketluanqy && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActForm({ ...actForm, ketluanqy: '', phaiDieuTri: false, noiDieuTri: 'BENH_XA' });
-                        setActionModal({ type: 'kb-ketluan', row: r });
-                      }}
-                      className="px-2.5 py-1 text-xs font-semibold bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
-                    >
-                      Ghi kết luận Quân y
-                    </button>
-                  )}
-                  {isDutyOrCmd && r.chihuyduyet && !r.tgra && (
-                    <button
-                      type="button"
-                      onClick={() => setActionModal({ type: 'kb-ravien', row: r })}
-                      className="px-2.5 py-1 text-xs font-semibold bg-indigo-50 text-indigo-800 rounded-lg hover:bg-indigo-100"
-                    >
-                      {r.tgvao ? 'Báo ra viện' : 'Khám xong về'}
-                    </button>
-                  )}
-                </div>
-              ),
-            },
+            ...(hasRowActions
+              ? [
+                  {
+                    key: 'actions',
+                    header: 'Thao tác',
+                    render: (r: any) => (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {perm.canApproveLeave && !r.chihuyduyet && r.trangthai_luot !== 'TU_CHOI' && (
+                          <button
+                            type="button"
+                            onClick={() => openApproveWithDss('kb-duyet', r)}
+                            className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
+                          >
+                            Duyệt khám
+                          </button>
+                        )}
+                        {perm.canExecuteDutyLedgerActions && r.chihuyduyet && !r.ketluanqy && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActForm({ ...actForm, ketluanqy: '', phaiDieuTri: false, noiDieuTri: 'BENH_XA' });
+                              setActionModal({ type: 'kb-ketluan', row: r });
+                            }}
+                            className="px-2.5 py-1 text-xs font-semibold bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
+                          >
+                            Ghi kết luận Quân y
+                          </button>
+                        )}
+                        {perm.canExecuteDutyLedgerActions && r.chihuyduyet && !r.tgra && (
+                          <button
+                            type="button"
+                            onClick={() => setActionModal({ type: 'kb-ravien', row: r })}
+                            className="px-2.5 py-1 text-xs font-semibold bg-indigo-50 text-indigo-800 rounded-lg hover:bg-indigo-100"
+                          >
+                            {r.tgvao ? 'Báo ra viện' : 'Khám xong về'}
+                          </button>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       )}
@@ -428,7 +440,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
       {/* Tiếp khách */}
       {subTab === 'mb03' && (
         <DataTable
-          title="Sổ Đăng Ký Tiếp Khách"
+          title={perm.isQuanNhan ? 'Lịch Sử & Đăng Ký Tiếp Khách Cá Nhân' : perm.isLopTruong ? `Đề Xuất Tiếp Khách — ${user.tenDV || 'Lớp'}` : 'Sổ Đăng Ký Tiếp Khách'}
           loading={loading}
           onRefresh={() => loadData()}
           data={tiepKhach}
@@ -440,13 +452,14 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             ...tkMeta,
             onPageChange: (p) => setTkPage(p),
           }}
-          extraActions={[{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('tk') }]}
+          extraActions={perm.canPrintLedgers ? [{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('tk') }] : []}
           primaryAction={
-            canCreate
+            perm.canCreateLeaveEntry
               ? {
-                  label: 'Thêm đăng ký tiếp khách',
+                  label: perm.isQuanNhan ? 'Đăng ký tiếp khách' : perm.isLopTruong ? 'Đề xuất tiếp khách' : 'Lập đăng ký tiếp khách',
                   onClick: () => {
-                    setTkForm({ maqn: availableSoldiers[0]?.maqn || '', vitri: 'Nhà khách đơn vị', quanhe: 'Bố mẹ', tenKhach: '', gioHenKetthuc: '17:00' });
+                    const defaultMaqn = perm.isQuanNhan ? (user.maQN || availableSoldiers[0]?.maqn || '') : (availableSoldiers[0]?.maqn || '');
+                    setTkForm({ maqn: defaultMaqn, vitri: 'Nhà khách đơn vị', quanhe: 'Bố mẹ', tenKhach: '', gioHenKetthuc: '17:00' });
                     setAddOpen(true);
                   },
                 }
@@ -464,47 +477,51 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             { key: 'giove', header: 'Giờ về' },
             { key: 'chihuyduyet', header: 'Chỉ huy duyệt' },
             { key: 'trangthai_luot', header: 'Trạng thái', render: (r) => <StatusBadge value={r.trangthai_luot} /> },
-            {
-              key: 'actions',
-              header: 'Thao tác',
-              render: (r) => (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {isCommand && !r.chihuyduyet && r.trangthai_luot !== 'TU_CHOI' && (
-                    <button
-                      type="button"
-                      onClick={() => openApproveWithDss('tk-duyet', r)}
-                      className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
-                    >
-                      Phê duyệt
-                    </button>
-                  )}
-                  {isDutyOrCmd && r.chihuyduyet && !r.giodi && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActForm({ ...actForm, gio: new Date().toTimeString().slice(0, 5) });
-                        setActionModal({ type: 'tk-di', row: r });
-                      }}
-                      className="px-2.5 py-1 text-xs font-semibold bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
-                    >
-                      Ghi giờ đi
-                    </button>
-                  )}
-                  {isDutyOrCmd && r.giodi && !r.giove && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActForm({ ...actForm, gio: new Date().toTimeString().slice(0, 5) });
-                        setActionModal({ type: 'tk-ve', row: r });
-                      }}
-                      className="px-2.5 py-1 text-xs font-semibold bg-indigo-50 text-indigo-800 rounded-lg hover:bg-indigo-100"
-                    >
-                      Ghi giờ về
-                    </button>
-                  )}
-                </div>
-              ),
-            },
+            ...(hasRowActions
+              ? [
+                  {
+                    key: 'actions',
+                    header: 'Thao tác',
+                    render: (r: any) => (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {perm.canApproveLeave && !r.chihuyduyet && r.trangthai_luot !== 'TU_CHOI' && (
+                          <button
+                            type="button"
+                            onClick={() => openApproveWithDss('tk-duyet', r)}
+                            className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
+                          >
+                            Phê duyệt
+                          </button>
+                        )}
+                        {perm.canExecuteDutyLedgerActions && r.chihuyduyet && !r.giodi && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActForm({ ...actForm, gio: new Date().toTimeString().slice(0, 5) });
+                              setActionModal({ type: 'tk-di', row: r });
+                            }}
+                            className="px-2.5 py-1 text-xs font-semibold bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
+                          >
+                            Ghi giờ đi
+                          </button>
+                        )}
+                        {perm.canExecuteDutyLedgerActions && r.giodi && !r.giove && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActForm({ ...actForm, gio: new Date().toTimeString().slice(0, 5) });
+                              setActionModal({ type: 'tk-ve', row: r });
+                            }}
+                            className="px-2.5 py-1 text-xs font-semibold bg-indigo-50 text-indigo-800 rounded-lg hover:bg-indigo-100"
+                          >
+                            Ghi giờ về
+                          </button>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       )}
@@ -523,9 +540,10 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         size="md"
         onSubmit={handleAddSubmit}
       >
-        <FormField label="Chọn quân nhân (Đang có mặt)" required>
+        <FormField label={perm.isQuanNhan ? 'Quân nhân đăng ký' : 'Chọn quân nhân (Đang có mặt)'} required>
           <select
             className={inputCls}
+            disabled={perm.isQuanNhan}
             value={subTab === 'mb01' ? rnForm.maqn : subTab === 'mb02' ? kbForm.maqn : tkForm.maqn}
             onChange={(e) => {
               const v = e.target.value;
@@ -535,7 +553,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             }}
             required
           >
-            <option value="">-- Chọn quân nhân --</option>
+            {!perm.isQuanNhan && <option value="">-- Chọn quân nhân --</option>}
             {availableSoldiers.map((s) => (
               <option key={s.maqn} value={s.maqn}>
                 {s.hoten} ({s.capbac} · {s.tendv})

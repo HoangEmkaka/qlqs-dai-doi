@@ -37,6 +37,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("isr/overview")]
     public async Task<IActionResult> GetIsrOverview()
     {
+        RequireRoles(Roles.CommandAndDuty);
         var reconList = await _db.QueryListAsync(@"
             SELECT t.*, d.tendv
             FROM dbo.ISR_DIEMDANH_TRINHSAT t
@@ -106,6 +107,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("isr/trinh-sat")]
     public async Task<IActionResult> GetIsrTrinhSat([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.ISR_DIEMDANH_TRINHSAT t
@@ -123,6 +125,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("isr/canh-bao")]
     public async Task<IActionResult> GetIsrCanhBao([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.ISR_CANHBAO_TINHBAO c
@@ -140,6 +143,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("isr/ky-luat-gio")]
     public async Task<IActionResult> GetIsrKyLuatGio([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         var rows = await _db.QueryListAsync(@"
             SELECT q.maqn, q.hoten, d.tendv AS lop,
@@ -252,6 +256,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("ke-hoach-dss/ke-hoach")]
     public async Task<IActionResult> GetKeHoach([FromQuery] DateTime? ngay = null, [FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.KEHOACH_QUANSO k
@@ -304,6 +309,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("ke-hoach-dss/doi-chieu")]
     public async Task<IActionResult> DoiChieuKeHoachVaThucTe([FromQuery] DateTime? ngay = null, [FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         var targetDate = (ngay ?? DateTime.Today).Date;
         var plans = await _db.QueryListAsync("SELECT * FROM dbo.KEHOACH_QUANSO WHERE ngay_kh = @ngay", new { ngay = targetDate });
@@ -365,6 +371,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("ke-hoach-dss/goi-y-duyet/{maqn}")]
     public async Task<IActionResult> GoiYDuyetRaNgoai(string maqn)
     {
+        RequireRoles(Roles.CommandOnly);
         var qn = await _db.QueryFirstOrDefaultAsync("SELECT q.*, d.tendv FROM dbo.QUANNHAN q INNER JOIN dbo.DONVI d ON d.madv = q.madv WHERE q.maqn = @maqn", new { maqn })
             ?? throw AppException.NotFound("Không tìm thấy quân nhân.");
         var madv = qn["madv"]!.ToString()!;
@@ -429,6 +436,7 @@ public class NangCaoController : BaseApiController
     [HttpPost("ke-hoach-dss/goi-y-huy-dong")]
     public async Task<IActionResult> GoiYPhanBoHuyDong([FromBody] GoiYHuyDongDto dto)
     {
+        RequireRoles(Roles.CommandAndDuty);
         // Thuật toán DSS gợi ý quân nhân tham gia nhiệm vụ công bằng & tối ưu quân số lớp
         var candidates = await _db.QueryListAsync(@"
             SELECT q.maqn, q.hoten, q.capbac, q.doituong, q.chucvu, q.madv, d.tendv,
@@ -472,7 +480,7 @@ public class NangCaoController : BaseApiController
     [HttpPost("tu-dong-hoa/chay-kich-ban")]
     public async Task<IActionResult> ChayTuDongHoaChiHuy([FromBody] ChayTuDongHoaDto dto)
     {
-        RequireRoles(Roles.InternalStaff);
+        RequireRoles(Roles.CommandOnly);
         var steps = new List<object>();
 
         // Lấy dữ liệu thực tế hiện tại để chạy thuật toán suy diễn tự động
@@ -572,7 +580,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("kiem-soat/audit-logs")]
     public async Task<IActionResult> GetAuditLogs([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] int? limit = null, [FromQuery] bool? all = null)
     {
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.CommandOnly);
         var requestedSize = pageSize ?? limit;
         var (p, ps) = ParsePaging(page, requestedSize, all);
         const string fromWhere = @"
@@ -594,7 +602,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("kiem-soat/system-logs")]
     public IActionResult GetSystemLogs([FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.CommandOnly);
         var (p, ps) = ParsePaging(page, pageSize, all);
         var logs = _appLogger.GetRecentLogs(200);
         var (items, meta) = PaginateList(logs, p, ps);
@@ -604,6 +612,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("kiem-soat/dung-luong-csdl")]
     public async Task<IActionResult> TinhDungLuongCsdl([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandOnly);
         var (p, ps) = ParsePaging(page, pageSize, all);
         var tableSpecs = new (string bang, string yNghia, int rowBytes, double rowsPerDay, int baseRows)[]
         {
@@ -691,7 +700,7 @@ public class NangCaoController : BaseApiController
     public async Task<IActionResult> ExportPseudonymizedData()
     {
         // Xuất dữ liệu thống kê / nghiên cứu đã giả danh hóa (Pseudonymization - Mục 4.11 & Mục 7)
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.CommandOnly);
         var raw = await _db.QueryListAsync(@"
             SELECT r.maqn, d.loaidv, r.ngaydk, r.tgdi, r.tghenve, r.tgve,
                    CASE WHEN r.tgve > r.tghenve THEN 1 ELSE 0 END AS veMuon
@@ -714,7 +723,7 @@ public class NangCaoController : BaseApiController
     public async Task<IActionResult> DemoKhaiThacVaKhacPhucLoHong([FromBody] DemoLoHongDto dto)
     {
         // Mục 4.9: Minh họa tình huống khai thác nhược điểm hệ thống cũ và chứng minh phần mềm nhóm đã xử lý
-        RequireRoles(Roles.InternalStaff);
+        RequireRoles(Roles.CommandOnly);
         if (dto.LoaiKichBan == "CONG_TRUNG_QUAN_SO")
         {
             var mb04 = await _db.ExecuteSpAsync("dbo.sp_MB04_ChiTietQuanSo", new { ThoiDiem = new DateTime(2026, 10, 24, 22, 0, 0) });
@@ -769,7 +778,7 @@ public class NangCaoController : BaseApiController
     public async Task<IActionResult> RunLoadBenchmark([FromQuery] int concurrentRequests = 30)
     {
         // Mục 4.10: Đo đạc thực tế thời gian phản hồi p50, p95 và khả năng chịu tải đồng thời
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.CommandOnly);
         int n = Math.Clamp(concurrentRequests, 5, 100);
         var latencies = new System.Collections.Concurrent.ConcurrentBag<double>();
         var swTotal = Stopwatch.StartNew();
@@ -808,6 +817,7 @@ public class NangCaoController : BaseApiController
     [HttpGet("sync/logs")]
     public async Task<IActionResult> GetOfflineSyncLogs([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandOnly);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.SYNC_OFFLINE_LOG

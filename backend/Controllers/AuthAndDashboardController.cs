@@ -106,12 +106,58 @@ public class AuthAndDashboardController : BaseApiController
     [HttpGet("dashboard/summary")]
     public async Task<IActionResult> GetDashboardSummary()
     {
+        RequireRoles(Roles.InternalStaff);
         var cacheKey = $"dash_summary_{CurrentUser.VaiTro}_{CurrentUser.MaDVPhamVi ?? "ALL"}";
         if (_cache.TryGetValue(cacheKey, out object? cached) && cached != null)
-            return OkResult(cached, "Tổng quan quân số (từ bộ nhớ đệm tối ưu).");
+            return OkResult(cached, "Tổng quan quân số.");
 
         var now = DateTime.Now;
         var unitBreakdown = await _db.ExecuteSpAsync("dbo.sp_MB04_ChiTietQuanSo", new { ThoiDiem = now });
+
+        if (CurrentUser.VaiTro == Roles.LopTruong && !string.IsNullOrWhiteSpace(CurrentUser.MaDVPhamVi))
+        {
+            var ownRows = unitBreakdown
+                .Where(u => string.Equals(u["MaDV"]?.ToString(), CurrentUser.MaDVPhamVi, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var ownRow = ownRows.FirstOrDefault();
+            var classTotal = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["MaDV"] = "TONG",
+                ["DonVi"] = ownRow?["DonVi"] ?? "Tổng lớp",
+                ["QS_SQ"] = ownRow?["QS_SQ"] ?? 0,
+                ["QS_HV"] = ownRow?["QS_HV"] ?? 0,
+                ["QS_Cong"] = ownRow?["QS_Cong"] ?? 0,
+                ["CM_SQ"] = ownRow?["CM_SQ"] ?? 0,
+                ["CM_HV"] = ownRow?["CM_HV"] ?? 0,
+                ["CM_Cong"] = ownRow?["CM_Cong"] ?? 0,
+                ["Vang_SQ"] = ownRow?["Vang_SQ"] ?? 0,
+                ["Vang_HV"] = ownRow?["Vang_HV"] ?? 0,
+                ["Vang_Cong"] = ownRow?["Vang_Cong"] ?? 0,
+                ["LyDoVang"] = ownRow?["LyDoVang"],
+                ["LopTruong"] = ownRow?["LopTruong"]
+            };
+            ownRows.Add(classTotal);
+
+            var classPending = await _db.QueryFirstOrDefaultAsync(@"
+                SELECT
+                    (SELECT COUNT(*) FROM dbo.DANGKYRANGOAI r INNER JOIN dbo.QUANNHAN q ON q.maqn = r.maqn WHERE q.madv = @madv AND r.chihuyduyet IS NULL AND ISNULL(r.ghichu, N'') <> N'Không duyệt' AND ISNULL(r.trangthai_luot, N'') <> N'TU_CHOI') AS choDuyetRaNgoai,
+                    (SELECT COUNT(*) FROM dbo.DANGKYKHAMBENH k INNER JOIN dbo.QUANNHAN q ON q.maqn = k.maqn WHERE q.madv = @madv AND k.chihuyduyet IS NULL AND ISNULL(k.trangthai_luot, N'') <> N'TU_CHOI') AS choDuyetKhamBenh,
+                    (SELECT COUNT(*) FROM dbo.DANGKYTIEPKHACH t INNER JOIN dbo.QUANNHAN q ON q.maqn = t.maqn WHERE q.madv = @madv AND t.chihuyduyet IS NULL AND ISNULL(t.trangthai_luot, N'') <> N'TU_CHOI') AS choDuyetTiepKhach,
+                    (SELECT COUNT(*) FROM dbo.DANGKYRANGOAI r INNER JOIN dbo.QUANNHAN q ON q.maqn = r.maqn WHERE q.madv = @madv AND r.tgdi IS NOT NULL AND r.tgve IS NULL AND r.tghenve < GETDATE()) AS quaGioRaNgoai,
+                    0 AS giaoCaChoNhan,
+                    0 AS canhBaoChuaXuLy", new { madv = CurrentUser.MaDVPhamVi });
+
+            var scopedData = new
+            {
+                serverTime = now.ToString("yyyy-MM-dd HH:mm:ss"),
+                unitBreakdown = ownRows,
+                cards = Array.Empty<object>(),
+                counters = classPending,
+                activeAlerts = Array.Empty<object>()
+            };
+            _cache.Set(cacheKey, scopedData, TimeSpan.FromSeconds(5));
+            return OkResult(scopedData, "Tổng quan quân số lớp.");
+        }
 
         var cards = await _db.QueryListAsync("SELECT tinhtrang, COUNT(*) AS so_luong FROM dbo.THERANGOAI GROUP BY tinhtrang");
         var pendingCounts = await _db.QueryFirstOrDefaultAsync(@"

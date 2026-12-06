@@ -430,6 +430,62 @@ async function main() {
       return `Quân nhân (${p1.json.data.length}+${p2.json.data.length}/${p1.json.meta.total}), Ra ngoài (${rnP1.json.data.length}+${rnP2.json.data.length}), Storage (10+3)`;
     });
 
+    // Kiểm tra Phân quyền RBAC & Phạm vi dữ liệu ABAC đủ 5 vai trò (kể cả Quân nhân cá nhân MT1_QUANNHAN)
+    await runTest('T26. [RBAC/ABAC 5 Roles] Kiểm thử chặt phạm vi dữ liệu & quyền thao tác của Quân nhân, Lớp trưởng, Trực ban, Chỉ huy', async () => {
+      const loginQn = await req('POST', '/api/auth/login', null, { username: 'quannhan_bao', password: '123456' });
+      assert(loginQn.status === 200, `Login quannhan_bao failed: ${loginQn.status}`);
+      const tokQn = loginQn.json.data.token;
+
+      // 1. MT1_QUANNHAN: bị chặn 403 trên các API đại đội, chỉ thấy đúng 1 hồ sơ cá nhân QN02 & chỉ tự đề xuất cho chính mình
+      const [qnDash, qnGc, qnAud, qnProfile, qnLeave, qnOtherLeave] = await Promise.all([
+        req('GET', '/api/dashboard/summary', tokQn),
+        req('GET', '/api/giao-ca', tokQn),
+        req('GET', '/api/kiem-soat/audit-logs', tokQn),
+        req('GET', '/api/quan-nhan', tokQn),
+        req('GET', '/api/ra-ngoai?pageSize=100', tokQn),
+        req('POST', '/api/ra-ngoai', tokQn, { maqn: 'QN01', lydo: 'Đề xuất hộ người khác', tghenve: '2026-12-11T17:00:00' }),
+      ]);
+      assert(qnDash.status === 403 && qnGc.status === 403 && qnAud.status === 403, 'MT1_QUANNHAN phải bị chặn 403 trên Dashboard/GiaoCa/Audit');
+      assert(qnProfile.status === 200 && qnProfile.json.data.length === 1 && qnProfile.json.data[0].maqn === 'QN02', 'MT1_QUANNHAN chỉ được thấy đúng 1 hồ sơ cá nhân QN02');
+      assert(qnLeave.status === 200 && qnLeave.json.data.every((x) => x.maqn === 'QN02'), 'MT1_QUANNHAN chỉ được thấy lịch sử vắng cá nhân');
+      assert(qnOtherLeave.status === 403, 'MT1_QUANNHAN phải bị chặn 403 khi đề xuất cho quân nhân khác');
+
+      const qnSelfLeave = await req('POST', '/api/ra-ngoai', tokQn, { maqn: 'QN02', lydo: 'Cá nhân xin ra ngoài mua đồ dùng học tập', tghenve: '2026-12-12T17:30:00' });
+      assert(qnSelfLeave.status === 200, `MT1_QUANNHAN tự đề xuất thất bại: ${qnSelfLeave.json.message}`);
+
+      // 2. BP2_LOPTRUONG: bị chặn 403 trên GiaoCa/BienDong/ISR/TheRaNgoai, Dashboard & Đơn vị chỉ trả DV01
+      const [ltGc, ltBd, ltIsr, ltCards, ltDash, ltDv] = await Promise.all([
+        req('GET', '/api/giao-ca', tokLopTruong1),
+        req('GET', '/api/bien-dong', tokLopTruong1),
+        req('GET', '/api/isr/overview', tokLopTruong1),
+        req('GET', '/api/the-ra-ngoai', tokLopTruong1),
+        req('GET', '/api/dashboard/summary', tokLopTruong1),
+        req('GET', '/api/don-vi', tokLopTruong1),
+      ]);
+      assert(ltGc.status === 403 && ltBd.status === 403 && ltIsr.status === 403 && ltCards.status === 403, 'BP2_LOPTRUONG phải bị chặn 403 trên GiaoCa/BienDong/ISR/The');
+      assert(
+        ltDash.status === 200 &&
+          ltDash.json.data.unitBreakdown.every((d) => d.MaDV === 'DV01' || d.MaDV === 'TONG') &&
+          ltDash.json.data.activeAlerts.length === 0 &&
+          ltDash.json.data.cards.length === 0,
+        'Dashboard Lớp trưởng phải giới hạn đúng lớp DV01'
+      );
+      assert(ltDv.status === 200 && ltDv.json.data.length === 1 && ltDv.json.data[0].madv === 'DV01', 'Danh sách đơn vị của Lớp trưởng phải chỉ còn DV01');
+
+      // 3. Phân tách Trực ban (BP1) vs Chỉ huy (BP3) vs Admin
+      const [tbAuto, tbAud, tbTk, chTk, chChot] = await Promise.all([
+        req('POST', '/api/tu-dong-hoa/chay-kich-ban', tokTrucBan, { maKichBan: 'BAO_DONG_A1', thucThiThucTe: false }),
+        req('GET', '/api/kiem-soat/audit-logs', tokTrucBan),
+        req('GET', '/api/tai-khoan', tokTrucBan),
+        req('GET', '/api/tai-khoan', tokChiHuy),
+        req('POST', '/api/bao-cao-ngay/chot', tokChiHuy, { thoiDiem: '2026-12-06T22:00:00', mocBc: '22h' }),
+      ]);
+      assert(tbAuto.status === 403 && tbAud.status === 403 && tbTk.status === 403, 'BP1_TRUCBAN phải bị chặn 403 trên Auto-C2/Audit/TaiKhoan');
+      assert(chTk.status === 403 && chChot.status === 403, 'BP3_CHIHUY bị chặn Quản lý tài khoản (chỉ ADMIN) & Chốt sổ ngày (chỉ Trực ban)');
+
+      return 'Đủ 5 vai trò (ADMIN, BP3, BP1, BP2, MT1) phân tách chặt chẽ RBAC + ABAC';
+    });
+
     // Kiểm tra System Logs xem có bất kỳ lỗi CRITICAL hay SQL_ERR ngoài ý muốn nào không!
     await runTest('T24. Kiểm tra System Error Logs — Đảm bảo 0 lỗi CRITICAL / INTERNAL_ERROR / SQL_ERR', async () => {
       const sysLogs = await req('GET', '/api/kiem-soat/system-logs?pageSize=200', tokChiHuy);

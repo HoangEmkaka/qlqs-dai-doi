@@ -17,6 +17,7 @@ import {
   Menu,
 } from 'lucide-react';
 import { api, authStorage, offlineStorage, UserInfo } from './api/client';
+import { getAllowedNavIds, getDefaultTabForRole, getNavLabelForRole, getPermissions, NavTabId } from './auth/permissions';
 import { ROLE_LABELS } from './components/shared/FormModal';
 import { LoginView, DashboardView } from './views/LoginAndDashboardView';
 import { DanhMucView } from './views/DanhMucView';
@@ -25,7 +26,7 @@ import { NhiemVuView } from './views/NhiemVuView';
 import { BaoCaoGiaoCaThangView } from './views/BaoCaoGiaoCaThangView';
 import { NangCaoView } from './views/NangCaoView';
 
-const NAV_ITEMS = [
+const NAV_ITEMS: { id: NavTabId; label: string; icon: any }[] = [
   { id: 'dashboard', label: 'Tổng quan Quân số', icon: LayoutDashboard },
   { id: 'danh-muc', label: 'Hồ sơ & Danh mục', icon: Users },
   { id: 'so-dang-ky', label: 'Sổ Đăng ký Vắng mặt', icon: BookOpenCheck },
@@ -40,7 +41,10 @@ const NAV_ITEMS = [
 
 export function App() {
   const [user, setUser] = useState<UserInfo | null>(() => authStorage.getUser());
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState<NavTabId>(() => {
+    const saved = authStorage.getUser();
+    return saved ? getDefaultTabForRole(saved.vaiTro) : 'dashboard';
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null);
   const [simOffline, setSimOffline] = useState(() => offlineStorage.isSimulatedOffline());
@@ -99,6 +103,7 @@ export function App() {
           notify={notify}
           onLoginSuccess={(token, u) => {
             authStorage.setSession(token, u);
+            setActiveTab(getDefaultTabForRole(u.vaiTro));
             setUser(u);
           }}
         />
@@ -106,7 +111,14 @@ export function App() {
     );
   }
 
-  const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+  const allowedIds = getAllowedNavIds(user.vaiTro);
+  const perm = getPermissions(user);
+  const visibleNavItems = NAV_ITEMS.filter((n) => allowedIds.includes(n.id)).map((n) => ({
+    ...n,
+    label: getNavLabelForRole(user.vaiTro, n.id, n.label),
+  }));
+  const safeActiveTab: NavTabId = allowedIds.includes(activeTab) ? activeTab : getDefaultTabForRole(user.vaiTro);
+  const currentNav = visibleNavItems.find((n) => n.id === safeActiveTab) || visibleNavItems[0];
 
   return (
     <div className="min-h-screen flex bg-slate-100">
@@ -133,9 +145,9 @@ export function App() {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = safeActiveTab === item.id;
             return (
               <button
                 key={item.id}
@@ -192,44 +204,54 @@ export function App() {
             </div>
           </div>
 
-          {/* Công tắc chế độ Offline & Đồng bộ (Mục 4.10) */}
-          <div className="flex items-center gap-2">
-            {queueCount > 0 && (
+          {/* Công tắc chế độ Offline & Đồng bộ */}
+          {perm.canUseOfflineSync && (
+            <div className="flex items-center gap-2">
+              {queueCount > 0 && (
+                <button
+                  type="button"
+                  onClick={syncOfflineQueue}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" /> Đồng bộ ({queueCount})
+                </button>
+              )}
               <button
                 type="button"
-                onClick={syncOfflineQueue}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs"
+                onClick={() => offlineStorage.setSimulatedOffline(!simOffline)}
+                title="Bật/tắt giả lập mất kết nối mạng để kiểm thử hàng đợi ngoại tuyến"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                  simOffline
+                    ? 'bg-rose-50 border-rose-300 text-rose-700'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                }`}
               >
-                <UploadCloud className="w-3.5 h-3.5" /> Đồng bộ ({queueCount})
+                {simOffline ? <WifiOff className="w-3.5 h-3.5" /> : <Wifi className="w-3.5 h-3.5" />}
+                {simOffline ? 'Đang Giả lập Offline' : 'Trực tuyến'}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => offlineStorage.setSimulatedOffline(!simOffline)}
-              title="Bật/tắt giả lập mất kết nối mạng để kiểm thử hàng đợi ngoại tuyến"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                simOffline
-                  ? 'bg-rose-50 border-rose-300 text-rose-700'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              }`}
-            >
-              {simOffline ? <WifiOff className="w-3.5 h-3.5" /> : <Wifi className="w-3.5 h-3.5" />}
-              {simOffline ? 'Đang Giả lập Offline' : 'Trực tuyến'}
-            </button>
-          </div>
+            </div>
+          )}
         </header>
 
         <main className="p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
-          {activeTab === 'dashboard' && <DashboardView notify={notify} onNavigate={setActiveTab} />}
-          {activeTab === 'danh-muc' && <DanhMucView user={user} notify={notify} />}
-          {activeTab === 'so-dang-ky' && <SoDangKyView user={user} notify={notify} />}
-          {activeTab === 'nhiem-vu' && <NhiemVuView user={user} notify={notify} />}
-          {activeTab === 'mb04' && <BaoCaoGiaoCaThangView mode="mb04" user={user} notify={notify} />}
-          {activeTab === 'mb05' && <BaoCaoGiaoCaThangView mode="mb05" user={user} notify={notify} />}
-          {activeTab === 'qt07' && <BaoCaoGiaoCaThangView mode="qt07" user={user} notify={notify} />}
-          {activeTab === 'dss' && <NangCaoView section="dss" user={user} notify={notify} />}
-          {activeTab === 'isr-auto' && <NangCaoView section="isr-auto" user={user} notify={notify} />}
-          {activeTab === 'security' && <NangCaoView section="security" user={user} notify={notify} />}
+          {safeActiveTab === 'dashboard' && (
+            <DashboardView
+              user={user}
+              notify={notify}
+              onNavigate={(tab) => {
+                if (allowedIds.includes(tab as NavTabId)) setActiveTab(tab as NavTabId);
+              }}
+            />
+          )}
+          {safeActiveTab === 'danh-muc' && <DanhMucView user={user} notify={notify} />}
+          {safeActiveTab === 'so-dang-ky' && <SoDangKyView user={user} notify={notify} />}
+          {safeActiveTab === 'nhiem-vu' && <NhiemVuView user={user} notify={notify} />}
+          {safeActiveTab === 'mb04' && <BaoCaoGiaoCaThangView mode="mb04" user={user} notify={notify} />}
+          {safeActiveTab === 'mb05' && <BaoCaoGiaoCaThangView mode="mb05" user={user} notify={notify} />}
+          {safeActiveTab === 'qt07' && <BaoCaoGiaoCaThangView mode="qt07" user={user} notify={notify} />}
+          {safeActiveTab === 'dss' && <NangCaoView section="dss" user={user} notify={notify} />}
+          {safeActiveTab === 'isr-auto' && <NangCaoView section="isr-auto" user={user} notify={notify} />}
+          {safeActiveTab === 'security' && <NangCaoView section="security" user={user} notify={notify} />}
         </main>
       </div>
     </div>

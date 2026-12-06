@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { QrCode, Cpu, ShieldCheck, Gauge, Lock, Download } from 'lucide-react';
 import { api, localDateInput, offlineStorage, UserInfo } from '../api/client';
+import { getPermissions } from '../auth/permissions';
 import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, getDisplayLabel, inputCls } from '../components/shared/FormModal';
 
@@ -338,13 +339,15 @@ export function NangCaoView({
             >
               Trung tâm Giám sát & Cảnh báo
             </button>
-            <button
-              type="button"
-              onClick={() => setIsrTab('auto')}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold ${isrTab === 'auto' ? 'bg-emerald-700 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
-            >
-              Điều phối tự động chỉ huy
-            </button>
+            {isCommand && (
+              <button
+                type="button"
+                onClick={() => setIsrTab('auto')}
+                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold ${isrTab === 'auto' ? 'bg-emerald-700 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
+              >
+                Điều phối tự động chỉ huy
+              </button>
+            )}
           </div>
 
           <div className="flex gap-2">
@@ -358,20 +361,22 @@ export function NangCaoView({
             >
               <QrCode className="w-4 h-4" /> Quét mã thẻ ra ngoài
             </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await api.post('/tu-dong-hoa/chay-kich-ban', { maKichBan: 'BAO_DONG_A1', thucThiThucTe: false });
-                setAutoModal(res.data);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-700 hover:bg-indigo-800 rounded-xl shadow-xs"
-            >
-              <Cpu className="w-4 h-4" /> Chạy mô phỏng Điều phối tự động
-            </button>
+            {isCommand && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await api.post('/tu-dong-hoa/chay-kich-ban', { maKichBan: 'BAO_DONG_A1', thucThiThucTe: false });
+                  setAutoModal(res.data);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-700 hover:bg-indigo-800 rounded-xl shadow-xs"
+              >
+                <Cpu className="w-4 h-4" /> Chạy mô phỏng Điều phối tự động
+              </button>
+            )}
           </div>
         </div>
 
-        {isrTab === 'isr' ? (
+        {isrTab === 'isr' || !isCommand ? (
           <div className="space-y-5">
             <DataTable
               title="Lịch Sử Kiểm Tra Điểm Danh Đột Xuất & Quét Thẻ Cổng Kiểm Soát"
