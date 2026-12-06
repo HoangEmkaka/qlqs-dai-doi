@@ -215,7 +215,6 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
       {subTab === 'quan-nhan' && (
         <DataTable
           title="Danh Sách Hồ Sơ Quân Nhân Đại Đội 159"
-          subtitle="Thông tin cá nhân nhạy cảm được bảo mật và phân quyền hiển thị theo vai trò người sử dụng"
           loading={loading}
           onRefresh={() => loadQuanNhan()}
           data={quanNhan}
@@ -372,7 +371,6 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
       {subTab === 'the' && (
         <DataTable
           title="Danh Sách Thẻ Ra Ngoài Doanh Trại"
-          subtitle="Quản lý phát hành, cấp phát và thu hồi thẻ ra ngoài tại phòng trực ban và cổng gác"
           loading={loading}
           onRefresh={() => loadThe()}
           data={theList}
@@ -473,7 +471,6 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
         open={qnModal.open}
         onClose={() => setQnModal({ open: false })}
         title={qnModal.edit ? `Cập nhật hồ sơ — ${qnModal.edit.hoten}` : 'Thêm mới hồ sơ quân nhân'}
-        subtitle="Số điện thoại và quê quán được bảo mật tự động khi lưu trữ"
         onSubmit={submitQuanNhan}
       >
         <div className="grid sm:grid-cols-2 gap-4">

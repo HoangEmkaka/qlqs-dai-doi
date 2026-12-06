@@ -178,7 +178,6 @@ export function BaoCaoGiaoCaThangView({
       <div className="space-y-5">
         <DataTable
           title="Đối Chiếu Quân Số Các Lớp Báo Lên Với Sổ Nghiệp Vụ"
-          subtitle="Tự động đối chiếu số liệu Lớp trưởng báo cáo với các lượt đăng ký vắng mặt hiện hành"
           loading={loading}
           onRefresh={load}
           data={doiChieu}
@@ -221,7 +220,6 @@ export function BaoCaoGiaoCaThangView({
 
         <DataTable
           title="Danh Sách Báo Cáo Quân Số Ngày Đã Chốt"
-          subtitle="Lưu trữ bản chốt theo mốc 22h và 13h30; cập nhật sau khi chốt sẽ tự động tạo phiên bản điều chỉnh mới"
           loading={loading}
           onRefresh={() => loadMb04List()}
           data={dsMb04}
@@ -324,7 +322,6 @@ export function BaoCaoGiaoCaThangView({
           open={chotMb04Open}
           onClose={() => setChotMb04Open(false)}
           title="Chốt Báo Cáo Quân Số Hằng Ngày"
-          subtitle="Lưu bản chốt số liệu toàn đại đội kèm chữ ký toàn vẹn"
           size="md"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -470,7 +467,6 @@ export function BaoCaoGiaoCaThangView({
       <div className="space-y-4">
         <DataTable
           title="Sổ Giao Ca Trực Ban Đại Đội"
-          subtitle="Tự động điền quân số, lý do vắng, nhiệm vụ đột xuất và bàn giao công việc giữa hai phiên trực"
           loading={loading}
           onRefresh={() => loadGiaoCaList()}
           data={dsGiaoCa}
@@ -592,7 +588,6 @@ export function BaoCaoGiaoCaThangView({
           open={gcOpen}
           onClose={() => setGcOpen(false)}
           title="Lập Sổ Giao Ca Trực Ban"
-          subtitle="Số liệu quân số, vắng mặt và việc tồn được tự động tổng hợp từ các sổ đăng ký"
           size="xl"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -722,7 +717,6 @@ export function BaoCaoGiaoCaThangView({
       {qt07Tab === 'mb08' ? (
         <DataTable
           title="Sổ Theo Dõi Quyết Định Biến Động Quân Nhân"
-          subtitle="Tự động kiểm tra ràng buộc loại biến động và ngăn điều chuyển nếu quân nhân còn giữ thẻ hoặc đang vắng chưa kết thúc"
           loading={loading}
           onRefresh={() => loadBienDongList()}
           data={bienDong}
@@ -793,7 +787,6 @@ export function BaoCaoGiaoCaThangView({
       ) : (
         <DataTable
           title="Danh Sách Báo Cáo Quân Số Và Biến Động Tháng"
-          subtitle="Tổng hợp quân số đầu/cuối kỳ, tình hình vắng mặt trong kỳ và danh sách biến động quân nhân"
           loading={loading}
           onRefresh={() => loadBaoCaoThangList()}
           data={baoCaoThang}

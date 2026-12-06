@@ -41,20 +41,14 @@ export function LoginView({ onLoginSuccess, notify }: { onLoginSuccess: (token: 
               Hệ Thống Quản Lý Quân Số Cấp Đại Đội
             </h1>
             <p className="text-sm text-emerald-100/80 mt-3 leading-relaxed">
-              Số hóa đồng bộ quy trình quản lý quân số hằng ngày, sổ đăng ký ra vào, khám bệnh, tiếp khách, giao ca trực ban, nhiệm vụ đột xuất và bảo mật thông tin quân nhân.
+              Quản lý quân số hằng ngày, sổ đăng ký ra vào, khám bệnh, tiếp khách, giao ca trực ban và nhiệm vụ đột xuất.
             </p>
-          </div>
-
-          <div className="mt-8 pt-5 border-t border-white/15 text-xs text-emerald-200/80 space-y-1">
-            <p>• Hoạt động độc lập tại đơn vị, hỗ trợ lưu tạm khi mất mạng</p>
-            <p>• Giao diện thống nhất, thao tác đơn giản trên mọi thiết bị</p>
           </div>
         </div>
 
-        {/* Cột phải: Form đăng nhập + Chọn nhanh vai trò vấn đáp */}
+        {/* Cột phải: Form đăng nhập */}
         <div className="md:col-span-7 p-8">
           <h2 className="text-xl font-bold text-slate-900">Đăng nhập hệ thống</h2>
-          <p className="text-xs text-slate-500 mt-1">Nhập tài khoản hoặc chọn nhanh vai trò bên dưới để kiểm thử phân quyền</p>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div className="grid sm:grid-cols-2 gap-3">
@@ -212,7 +206,7 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
       {/* Bảng 1: Tổng hợp quân số thời gian thực theo từng đơn vị */}
       <DataTable
         title="Bảng Tổng Hợp Quân Số Thực Tế Theo Đơn Vị"
-        subtitle={`Thời điểm máy chủ: ${data?.serverTime || '—'} · Nhiệm vụ trong doanh trại vẫn tính có mặt, nhiệm vụ ngoài doanh trại tính vắng`}
+        subtitle={data?.serverTime ? `Cập nhật: ${data.serverTime}` : undefined}
         loading={loading}
         onRefresh={() => load()}
         data={units}
@@ -256,7 +250,6 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
       {/* Bảng 2: Cảnh báo giám sát đang hiệu lực */}
       <DataTable
         title="Danh Sách Cảnh Báo Giám Sát Đang Hiệu Lực"
-        subtitle="Tự động phát hiện quá giờ hẹn trả thẻ, cụm ca bệnh bất thường và điều trị dài ngày"
         loading={loading}
         data={alerts}
         onSearchChange={(q) => {

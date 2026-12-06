@@ -189,9 +189,6 @@ export function App() {
             </button>
             <div>
               <h2 className="text-sm sm:text-base font-extrabold text-slate-900">{currentNav.label}</h2>
-              <p className="text-[11px] text-slate-500 hidden sm:block">
-                Giao diện bảng chuẩn · Mọi thao tác thêm mới & phê duyệt thực hiện qua hộp thoại Modal
-              </p>
             </div>
           </div>
 
