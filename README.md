@@ -78,3 +78,25 @@ Trên trang đăng nhập có sẵn nút chọn nhanh cho từng bộ phận tro
 node postman/run_api_tests.mjs
 ```
 Xem nhật ký kiểm thử và khắc phục lỗi chi tiết tại [docs/TEST_AND_BUG_LOG.md](docs/TEST_AND_BUG_LOG.md) và file log runtime tại `backend/logs/`.
+Cách chạy Project: 
+Chạy thủ công từng cửa sổ Terminal (Dễ theo dõi log)
+
+Bật SQL Server LocalDB (chạy 1 lần nếu chưa bật):
+
+powershell
+sqllocaldb start MSSQLLocalDB
+
+Cửa sổ Terminal 1 — Chạy Backend C# (.NET 9):
+
+powershell
+cd backend
+dotnet run
+API chạy tại http://127.0.0.1:4000 (tự động tạo CSDL và nạp dữ liệu mẫu nếu chưa có).
+Swagger UI: http://127.0.0.1:4000/swagger
+
+Cửa sổ Terminal 2 — Chạy Frontend React + TailwindCSS:
+
+powershell
+cd frontend
+npm run dev
+Mở trình duyệt vào http://localhost:5173 (hoặc http://127.0.0.1:5173).
