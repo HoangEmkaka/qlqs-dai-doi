@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, Sparkles, Play, CheckCircle2, UserPlus } from 'lucide-react';
-import { api, UserInfo } from '../api/client';
+import { api, localDateTimeInput, UserInfo } from '../api/client';
 import { DataTable } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
@@ -14,8 +14,8 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
   const [detailModal, setDetailModal] = useState<any>(null);
   const [printData, setPrintData] = useState<any>(null);
 
-  const nowStr = new Date().toISOString().slice(0, 16);
-  const endStr = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 16);
+  const nowStr = localDateTimeInput(0);
+  const endStr = localDateTimeInput(3);
   const [form, setForm] = useState({
     tennv: '',
     noidung: '',

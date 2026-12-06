@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, Sparkles } from 'lucide-react';
-import { api, UserInfo } from '../api/client';
+import { api, localDateTimeInput, UserInfo } from '../api/client';
 import { DataTable } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
@@ -22,7 +22,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
   const [printState, setPrintState] = useState<{ open: boolean; code: string; title: string; rows: any[] }>({ open: false, code: '', title: '', rows: [] });
 
   // Form states
-  const defaultHenVe = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 16);
+  const defaultHenVe = localDateTimeInput(3);
   const [rnForm, setRnForm] = useState({ maqn: '', lydo: '', tghenve: defaultHenVe, ghichu: '' });
   const [kbForm, setKbForm] = useState({ maqn: '', canbenh: '', mucRiengtu: 'THONG_THUONG' });
   const [tkForm, setTkForm] = useState({ maqn: '', vitri: 'Nhà khách đơn vị', quanhe: 'Bố mẹ', tenKhach: '', gioHenKetthuc: '17:00' });

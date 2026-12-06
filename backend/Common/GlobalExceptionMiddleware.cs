@@ -37,8 +37,11 @@ public class AppLogger
         lock (_fileLock)
         {
             var filePath = Path.Combine(_logDir, $"qlqs-{DateTime.Now:yyyyMMdd}.log");
-            // UTF-8 có BOM để Notepad/PowerShell đọc đúng tiếng Việt (không bị lỗi font)
-            File.AppendAllText(filePath, line + Environment.NewLine, new System.Text.UTF8Encoding(true));
+            // Chỉ ghi BOM khi tạo file mới để tránh chèn ký tự BOM vào giữa các dòng tiếp theo
+            if (!File.Exists(filePath))
+                File.WriteAllText(filePath, line + Environment.NewLine, new System.Text.UTF8Encoding(true));
+            else
+                File.AppendAllText(filePath, line + Environment.NewLine, new System.Text.UTF8Encoding(false));
         }
     }
 
@@ -91,11 +94,12 @@ public class GlobalExceptionMiddleware
         {
             sw.Stop();
             _logger.LogError(sqlEx, "SQL Error on {Path}", context.Request.Path);
-            var status = sqlEx.Number is 2627 or 2601 or 547 ? 400 : 500;
+            var status = sqlEx.Number is 2627 or 2601 or 547 or 2628 or 8152 ? 400 : 500;
             var msg = sqlEx.Number switch
             {
                 2627 or 2601 => $"Dữ liệu bị trùng mã hoặc vi phạm ràng buộc duy nhất ({sqlEx.Message}).",
                 547 => $"Dữ liệu vi phạm ràng buộc kiểm tra (CHECK) hoặc khóa ngoại CSDL: {sqlEx.Message}",
+                2628 or 8152 => $"Độ dài chuỗi vượt quá giới hạn cột quy định trong từ điển dữ liệu: {sqlEx.Message}",
                 _ => $"Lỗi xử lý cơ sở dữ liệu: {sqlEx.Message}"
             };
             _appLogger.Log(new SystemLogEntry(

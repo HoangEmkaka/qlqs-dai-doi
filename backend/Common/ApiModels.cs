@@ -47,4 +47,22 @@ public record UserContext(
     string? MaQN,
     string? MaDVPhamVi,
     string IpAddress
-);
+)
+{
+    public string ShortName
+    {
+        get
+        {
+            var s = HoTen.Split('(')[0]
+                .Replace("Đại úy ", "")
+                .Replace("Thượng úy ", "")
+                .Replace("Trung úy ", "")
+                .Replace("Thiếu úy ", "")
+                .Replace("Thượng sĩ ", "")
+                .Replace("Trung sĩ ", "")
+                .Replace("Hạ sĩ ", "")
+                .Trim();
+            return s.Length > 30 ? s[..30] : s;
+        }
+    }
+}

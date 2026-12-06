@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, CheckCircle, FileCheck2 } from 'lucide-react';
-import { api, UserInfo } from '../api/client';
+import { api, localDateInput, localDateTimeInput, UserInfo } from '../api/client';
 import { DataTable } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
@@ -23,7 +23,7 @@ export function BaoCaoGiaoCaThangView({
   const [baoLopOpen, setBaoLopOpen] = useState(false);
   const [chotMb04Open, setChotMb04Open] = useState(false);
   const [baoLopForm, setBaoLopForm] = useState({ madv: user.maDVPhamVi || 'DV01', qsTongBao: 4, qsComatBao: 3, qsVangBao: 1, chitietVangBao: '' });
-  const [chotForm, setChotForm] = useState({ thoiDiem: new Date().toISOString().slice(0, 16), mocBc: '22h', lydoDieuChinh: '', ghichu: '' });
+  const [chotForm, setChotForm] = useState({ thoiDiem: localDateTimeInput(0), mocBc: '22h', lydoDieuChinh: '', ghichu: '' });
 
   // MB05 state
   const [dsGiaoCa, setDsGiaoCa] = useState<any[]>([]);
@@ -58,7 +58,7 @@ export function BaoCaoGiaoCaThangView({
     maqn: '',
     loaibd: 'Chuyển lớp',
     soqd: '',
-    ngayhieuluc: new Date().toISOString().slice(0, 10),
+    ngayhieuluc: localDateInput(),
     madvmoi: 'DV02',
     chucvumoi: '',
     ghichu: '',
@@ -643,7 +643,7 @@ export function BaoCaoGiaoCaThangView({
                       maqn: soldiers[0]?.maqn || '',
                       loaibd: 'Chuyển lớp',
                       soqd: '',
-                      ngayhieuluc: new Date().toISOString().slice(0, 10),
+                      ngayhieuluc: localDateInput(),
                       madvmoi: 'DV02',
                       chucvumoi: '',
                       ghichu: '',
@@ -733,9 +733,13 @@ export function BaoCaoGiaoCaThangView({
                     <button
                       type="button"
                       onClick={async () => {
-                        await api.post(`/bao-cao-thang/${r.mabc_thang}/duyet`, { dongY: true });
-                        notify('Đã ký duyệt Báo cáo tháng MB07 gửi Tiểu đoàn 1 (03.07.04).');
-                        load();
+                        try {
+                          await api.post(`/bao-cao-thang/${r.mabc_thang}/duyet`, { dongY: true });
+                          notify('Đã ký duyệt Báo cáo tháng MB07 gửi Tiểu đoàn 1 (03.07.04).');
+                          load();
+                        } catch (err: any) {
+                          notify(err.message, 'err');
+                        }
                       }}
                       className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg inline-flex items-center gap-1"
                     >
@@ -745,11 +749,15 @@ export function BaoCaoGiaoCaThangView({
                   <button
                     type="button"
                     onClick={async () => {
-                      const res = await api.get(`/bao-cao-thang/${r.mabc_thang}`);
-                      setMb07Preview({
-                        thongTin: { SoHieuBaoCao: res.data.info.sohieu_bc, TuNgay: res.data.info.tu_ngay, DenNgay: res.data.info.den_ngay, NguoiLap: res.data.info.nguoi_lap },
-                        ...res.data,
-                      });
+                      try {
+                        const res = await api.get(`/bao-cao-thang/${r.mabc_thang}`);
+                        setMb07Preview({
+                          thongTin: { SoHieuBaoCao: res.data.info.sohieu_bc, TuNgay: res.data.info.tu_ngay, DenNgay: res.data.info.den_ngay, NguoiLap: res.data.info.nguoi_lap },
+                          ...res.data,
+                        });
+                      } catch (err: any) {
+                        notify(err.message, 'err');
+                      }
                     }}
                     className="px-2.5 py-1 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg inline-flex items-center gap-1"
                   >

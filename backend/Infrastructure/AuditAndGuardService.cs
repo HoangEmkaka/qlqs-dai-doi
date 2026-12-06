@@ -69,18 +69,12 @@ public class AuditAndGuardService
         int padLength = 3)
     {
         var sql = $@"
-            SELECT TOP 1 {pkCol}
+            SELECT ISNULL(MAX(TRY_CAST(SUBSTRING({pkCol}, LEN(@prefix) + 1, 50) AS INT)), 0)
             FROM dbo.{tableName} WITH (TABLOCKX, HOLDLOCK)
             WHERE {pkCol} LIKE @prefix + '%'
-            ORDER BY LEN({pkCol}) DESC, {pkCol} DESC";
-        var last = await _db.ExecuteScalarAsync<string>(sql, new { prefix }, conn, tx);
-        int nextNum = 1;
-        if (!string.IsNullOrEmpty(last) && last.Length > prefix.Length &&
-            int.TryParse(last[prefix.Length..], out var parsed))
-        {
-            nextNum = parsed + 1;
-        }
-        return prefix + nextNum.ToString().PadLeft(padLength, '0');
+              AND TRY_CAST(SUBSTRING({pkCol}, LEN(@prefix) + 1, 50) AS INT) IS NOT NULL";
+        var maxNum = await _db.ExecuteScalarAsync<int>(sql, new { prefix }, conn, tx);
+        return prefix + (maxNum + 1).ToString().PadLeft(padLength, '0');
     }
 
     // Ghi nhật ký kiểm soát kèm chuỗi băm Hash-Chain SHA-256 (Mục 4.4)

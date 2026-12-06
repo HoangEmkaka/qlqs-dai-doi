@@ -24,6 +24,18 @@ export interface OfflineQueueItem {
 }
 
 const TOKEN_KEY = 'qlqs_jwt_token';
+
+export function localDateTimeInput(offsetHours = 0): string {
+  const d = new Date(Date.now() + offsetHours * 3600 * 1000);
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
+export function localDateInput(): string {
+  const d = new Date();
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
 const USER_KEY = 'qlqs_user_info';
 const OFFLINE_MODE_KEY = 'qlqs_simulated_offline';
 const OFFLINE_QUEUE_KEY = 'qlqs_offline_queue';

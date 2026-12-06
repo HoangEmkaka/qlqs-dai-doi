@@ -178,9 +178,9 @@ BEGIN
         sohieu_bc        NVARCHAR(30)   NOT NULL,
         tu_ngay          DATE           NOT NULL,
         den_ngay         DATE           NOT NULL,
-        nguoi_lap        NVARCHAR(30)   NOT NULL,
+        nguoi_lap        NVARCHAR(60)   NOT NULL,
         maqn_nguoilap    NVARCHAR(10)   NULL REFERENCES dbo.QUANNHAN(maqn),
-        chihuy_duyet     NVARCHAR(30)   NULL,
+        chihuy_duyet     NVARCHAR(60)   NULL,
         maqn_chihuy      NVARCHAR(10)   NULL REFERENCES dbo.QUANNHAN(maqn),
         trangthai        NVARCHAR(25)   NOT NULL DEFAULT N'CHO_DUYET',
         lydo_dieu_chinh  NVARCHAR(200)  NULL,
@@ -205,7 +205,7 @@ BEGIN
         muc_uu_tien     NVARCHAR(20)  NOT NULL DEFAULT N'CAO',
         trangthai_xuly  NVARCHAR(20)  NOT NULL DEFAULT N'CHUA_XU_LY',
         ketqua_xuly     NVARCHAR(300) NULL,
-        nguoi_xuly      NVARCHAR(30)  NULL,
+        nguoi_xuly      NVARCHAR(60)  NULL,
         tg_hoanthanh    DATETIME2     NULL
     );
 END;
@@ -220,7 +220,7 @@ BEGIN
         loai_trinhsat   NVARCHAR(30)  NOT NULL,
         madv            NVARCHAR(10)  NULL REFERENCES dbo.DONVI(madv),
         vi_tri          NVARCHAR(100) NOT NULL,
-        nguoi_thuchien  NVARCHAR(30)  NOT NULL,
+        nguoi_thuchien  NVARCHAR(60)  NOT NULL,
         qs_hethong      INT           NOT NULL,
         qs_thucte       INT           NOT NULL,
         so_chenhlech    INT           NOT NULL,
@@ -244,7 +244,7 @@ BEGIN
         noi_dung      NVARCHAR(400) NOT NULL,
         de_xuat_xuly  NVARCHAR(300) NULL,
         da_xuly       BIT           NOT NULL DEFAULT 0,
-        nguoi_xuly    NVARCHAR(30)  NULL,
+        nguoi_xuly    NVARCHAR(60)  NULL,
         tg_xuly       DATETIME2     NULL
     );
 END;
@@ -263,7 +263,7 @@ BEGIN
         hanmuc_rangoai_max       INT           NOT NULL DEFAULT 2 CHECK (hanmuc_rangoai_max >= 0),
         maqn_trucban_dukien      NVARCHAR(10)  NULL REFERENCES dbo.QUANNHAN(maqn),
         maqn_trucchihuy_dukien   NVARCHAR(10)  NULL REFERENCES dbo.QUANNHAN(maqn),
-        nguoi_lap                NVARCHAR(30)  NOT NULL,
+        nguoi_lap                NVARCHAR(60)  NOT NULL,
         ngay_tao                 DATETIME2     NOT NULL DEFAULT SYSDATETIME()
     );
 END;

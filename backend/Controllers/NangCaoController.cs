@@ -139,7 +139,7 @@ public class NangCaoController : BaseApiController
                     loai = dto.LoaiTrinhsat,
                     madv = string.IsNullOrWhiteSpace(dto.Madv) ? null : dto.Madv.Trim(),
                     vitri = dto.ViTri.Trim(),
-                    nguoi = CurrentUser.HoTen,
+                    nguoi = CurrentUser.ShortName,
                     qsht = qsHeThong,
                     qstt = dto.QsThucte,
                     lech = Math.Abs(diff),
@@ -188,7 +188,7 @@ public class NangCaoController : BaseApiController
     {
         RequireRoles(Roles.InternalStaff);
         await _db.ExecuteAsync("UPDATE dbo.ISR_CANHBAO_TINHBAO SET da_xuly = 1, nguoi_xuly = @u, tg_xuly = SYSDATETIME() WHERE macb = @macb",
-            new { macb, u = CurrentUser.HoTen });
+            new { macb, u = CurrentUser.ShortName });
         return OkResult(new { macb }, "Đã xác nhận xử lý cảnh báo ISR.");
     }
 
@@ -234,7 +234,7 @@ public class NangCaoController : BaseApiController
                     (makh, ngay_kh, madv, che_do_truc, noi_dung_kehoach, tyle_comat_min, hanmuc_rangoai_max, maqn_trucban_dukien, maqn_trucchihuy_dukien, nguoi_lap)
                 VALUES
                     (@id, @ngay, @madv, @cd, @nd, @tl, @hm, @tb, @ch, @nguoi)",
-                new { id, ngay = dto.NgayKh.Date, madv = dto.Madv.Trim(), cd = dto.CheDoTruc, nd = dto.NoiDungKehoach, tl = dto.TyleComatMin, hm = dto.HanmucRangoaiMax, tb = dto.MaqnTrucbanDukien, ch = dto.MaqnTrucchihuyDukien, nguoi = CurrentUser.HoTen }, conn, tx);
+                new { id, ngay = dto.NgayKh.Date, madv = dto.Madv.Trim(), cd = dto.CheDoTruc, nd = dto.NoiDungKehoach, tl = dto.TyleComatMin, hm = dto.HanmucRangoaiMax, tb = dto.MaqnTrucbanDukien, ch = dto.MaqnTrucchihuyDukien, nguoi = CurrentUser.ShortName }, conn, tx);
             return id;
         });
 

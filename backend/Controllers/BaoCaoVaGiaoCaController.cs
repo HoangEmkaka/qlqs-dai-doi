@@ -500,7 +500,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
             UPDATE dbo.VIEC_TON_GIAOCA
             SET trangthai_xuly = N'DA_HOAN_THANH', ketqua_xuly = @kq, nguoi_xuly = @nguoi, tg_hoanthanh = SYSDATETIME()
             WHERE maviec = @maviec",
-            new { maviec, kq = dto.KetQuaXuLy, nguoi = CurrentUser.HoTen });
+            new { maviec, kq = dto.KetQuaXuLy, nguoi = CurrentUser.ShortName });
         return OkResult(new { maviec }, "Đã đánh dấu hoàn thành việc cần tiếp tục giải quyết.");
     }
 

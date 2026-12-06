@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { QrCode, Cpu, ShieldCheck, Gauge, Lock, Download } from 'lucide-react';
-import { api, offlineStorage, UserInfo } from '../api/client';
+import { api, localDateInput, offlineStorage, UserInfo } from '../api/client';
 import { DataTable } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
 
@@ -19,7 +19,7 @@ export function NangCaoView({
   const [dssRows, setDssRows] = useState<any[]>([]);
   const [khOpen, setKhOpen] = useState(false);
   const [khForm, setKhForm] = useState({
-    ngayKh: new Date().toISOString().slice(0, 10),
+    ngayKh: localDateInput(),
     madv: 'DV01',
     cheDoTruc: 'TANG_CUONG',
     noiDungKehoach: 'Huấn luyện chuyên ngành & trực SSCĐ',
