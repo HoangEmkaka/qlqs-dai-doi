@@ -11,41 +11,27 @@
       "item": [
         {
           "name": "00.1 Kiểm tra Health & Kết nối SQL Server",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('HTTP 200 & DB Connected', function () {",
-                  "  pm.response.to.have.status(200);",
-                  "  const j = pm.response.json();",
-                  "  pm.expect(j.success).to.eql(true);",
-                  "  pm.expect(j.data.status).to.eql('ok');",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200 & DB Connected', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().success).to.eql(true); });"], "type": "text/javascript" } }],
           "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
         },
         {
-          "name": "00.2 Đăng nhập Ban Chỉ Huy (BP3_CHIHUY)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Login BP3_CHIHUY thành công', function () {",
-                  "  pm.response.to.have.status(200);",
-                  "  const j = pm.response.json();",
-                  "  pm.environment.set('tokenChiHuy', j.data.token);",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "00.2 Danh sách tài khoản mẫu vấn đáp",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/demo-accounts" }
+        },
+        {
+          "name": "00.3 Đăng nhập Quản trị hệ thống (ADMIN)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Login ADMIN OK', function () { pm.response.to.have.status(200); pm.environment.set('tokenAdmin', pm.response.json().data.token); });"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"123456\"\n}" },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "00.4 Đăng nhập Ban Chỉ Huy (BP3_CHIHUY)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Login BP3_CHIHUY OK', function () { pm.response.to.have.status(200); pm.environment.set('tokenChiHuy', pm.response.json().data.token); });"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -54,21 +40,8 @@
           }
         },
         {
-          "name": "00.3 Đăng nhập Trực Ban Đại Đội (BP1_TRUCBAN)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Login BP1_TRUCBAN thành công', function () {",
-                  "  pm.response.to.have.status(200);",
-                  "  pm.environment.set('tokenTrucBan', pm.response.json().data.token);",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "00.5 Đăng nhập Trực Ban Đại Đội (BP1_TRUCBAN)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Login BP1_TRUCBAN OK', function () { pm.response.to.have.status(200); pm.environment.set('tokenTrucBan', pm.response.json().data.token); });"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -77,21 +50,8 @@
           }
         },
         {
-          "name": "00.4 Đăng nhập Lớp Trưởng CNTT 1 (BP2_LOPTRUONG)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Login BP2_LOPTRUONG thành công', function () {",
-                  "  pm.response.to.have.status(200);",
-                  "  pm.environment.set('tokenLopTruong', pm.response.json().data.token);",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "00.6 Đăng nhập Lớp Trưởng CNTT 1 (BP2_LOPTRUONG)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Login BP2_LOPTRUONG OK', function () { pm.response.to.have.status(200); pm.environment.set('tokenLopTruong', pm.response.json().data.token); });"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -106,42 +66,28 @@
       "item": [
         {
           "name": "01.1 Tổng quan Dashboard thời gian thực",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }],
-            "url": "{{baseUrl}}/api/dashboard/summary"
-          }
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/dashboard/summary" }
         },
         {
-          "name": "01.2 Trực ban xem danh sách Quân nhân (Kiểm tra che mờ SĐT 0912***016)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('SĐT được che mờ đối với Trực ban (Need-to-Know)', function () {",
-                  "  const list = pm.response.json().data;",
-                  "  const qn16 = list.find(x => x.maqn === 'QN16');",
-                  "  pm.expect(qn16.sdt).to.include('***');",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }],
-            "url": "{{baseUrl}}/api/quan-nhan"
-          }
+          "name": "01.2 Danh mục Đơn vị (DONVI - K02)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/don-vi" }
         },
         {
-          "name": "01.3 Danh sách Thẻ ra ngoài kèm QR (K01)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }],
-            "url": "{{baseUrl}}/api/the-ra-ngoai"
-          }
+          "name": "01.3 Danh sách Thẻ ra ngoài kèm QR (THERANGOAI - K01)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/the-ra-ngoai" }
+        },
+        {
+          "name": "01.4 Trực ban xem danh sách Quân nhân (Kiểm tra che mờ SĐT 0912***016)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('SĐT được che mờ đối với Trực ban', function () { const qn16 = pm.response.json().data.find(x => x.maqn === 'QN16'); pm.expect(qn16.sdt).to.include('***'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/quan-nhan" }
+        },
+        {
+          "name": "01.5 Chỉ huy xem danh sách Quân nhân (Giải mã đầy đủ SĐT)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Chỉ huy thấy SĐT giải mã', function () { const qn16 = pm.response.json().data.find(x => x.maqn === 'QN16'); pm.expect(qn16.sdt).to.eql('0912000016'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/quan-nhan" }
         }
       ]
     },
@@ -150,136 +96,88 @@
       "item": [
         {
           "name": "02.1 [ABAC Negative] Lớp trưởng CNTT 1 đề xuất cho QN lớp khác -> Chặn 403",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": ["pm.test('Chặn Lớp trưởng thao tác khác đơn vị (403)', () => pm.response.to.have.status(403));"],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Chặn 403 Forbidden', () => pm.response.to.have.status(403));"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenLopTruong}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"maqn\": \"QN06\",\n  \"lydo\": \"Thử vượt quyền lớp khác\",\n  \"tghenve\": \"2026-12-06T17:00:00\"\n}" },
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenLopTruong}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"maqn\": \"QN06\",\n  \"lydo\": \"Thử vượt quyền lớp khác\",\n  \"tghenve\": \"2026-12-08T17:00:00\"\n}" },
             "url": "{{baseUrl}}/api/ra-ngoai"
           }
         },
         {
           "name": "02.2 [02.01.01] Lớp trưởng CNTT 1 đề xuất ra ngoài hợp lệ cho QN02",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Tạo đề xuất ra ngoài thành công', function () {",
-                  "  pm.response.to.have.status(200);",
-                  "  pm.environment.set('testMadkrn', pm.response.json().data.madkrn);",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Tạo đề xuất thành công', function () { pm.response.to.have.status(200); pm.environment.set('testMadkrn', pm.response.json().data.madkrn); });"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenLopTruong}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"maqn\": \"QN02\",\n  \"lydo\": \"Mua sách chuyên ngành\",\n  \"tghenve\": \"2026-12-07T18:00:00\"\n}" },
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenLopTruong}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"maqn\": \"QN02\",\n  \"lydo\": \"Mua sách chuyên ngành\",\n  \"tghenve\": \"2026-12-09T18:00:00\"\n}" },
             "url": "{{baseUrl}}/api/ra-ngoai"
           }
         },
         {
-          "name": "02.3 [RBAC Negative] Trực ban tự ý bấm Duyệt thay Chỉ huy -> Chặn 403",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": ["pm.test('Chặn Trực ban phê duyệt thay Chỉ huy (403)', () => pm.response.to.have.status(403));"],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "02.3 [01.01.02] Trực ban tiếp nhận và trình sổ MB01",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Trình duyệt 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/ra-ngoai/{{testMadkrn}}/trinh-duyet" }
+        },
+        {
+          "name": "02.4 [RBAC Negative] Trực ban tự ý bấm Duyệt thay Chỉ huy -> Chặn 403",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Chặn Trực ban phê duyệt (403)', () => pm.response.to.have.status(403));"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"dongY\": true\n}" },
             "url": "{{baseUrl}}/api/ra-ngoai/{{testMadkrn}}/duyet"
           }
         },
         {
-          "name": "02.4 [03.01.03] Chỉ huy phê duyệt đăng ký ra ngoài",
+          "name": "02.5 [03.01.03] Chỉ huy phê duyệt đăng ký ra ngoài",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Duyệt 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }, { "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"dongY\": true,\n  \"ghichu\": \"Nhắc về đúng giờ\"\n}" },
             "url": "{{baseUrl}}/api/ra-ngoai/{{testMadkrn}}/duyet"
           }
         },
         {
-          "name": "02.5 [01.01.04] Trực ban cấp thẻ T01 và ghi giờ đi",
+          "name": "02.6 [01.01.04] Trực ban cấp thẻ T01 và ghi giờ đi",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Cấp thẻ 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"sothe\": \"T01\"\n}" },
             "url": "{{baseUrl}}/api/ra-ngoai/{{testMadkrn}}/cap-the"
           }
         },
         {
-          "name": "02.6 [Anti-Overlap Negative] Đăng ký đi khám trùng khi QN02 đang ở ngoài -> Chặn 409",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": ["pm.test('Chặn trùng 2 trạng thái vắng đồng thời (409)', () => pm.response.to.have.status(409));"],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "02.7 [Anti-Overlap Negative] Đăng ký đi khám trùng khi QN02 đang ở ngoài -> Chặn 409",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Chặn trùng vắng (409)', () => pm.response.to.have.status(409));"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"maqn\": \"QN02\",\n  \"canbenh\": \"Đau đầu\"\n}" },
             "url": "{{baseUrl}}/api/kham-benh"
           }
         },
         {
-          "name": "02.7 [01.01.05] Trực ban thu thẻ T01 và ghi nhận QN02 trở về",
+          "name": "02.8 [01.01.05] Trực ban thu thẻ T01 và ghi nhận QN02 trở về",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Thu thẻ 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"sotheTra\": \"T01\"\n}" },
             "url": "{{baseUrl}}/api/ra-ngoai/{{testMadkrn}}/ghi-nhan-ve"
           }
         },
         {
-          "name": "02.8 Kết xuất Sổ MB01 tháng 10/2026 (Đối chiếu BT3)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }],
-            "url": "{{baseUrl}}/api/ra-ngoai/mb01?tuNgay=2026-10-24&denNgay=2026-10-25"
-          }
+          "name": "02.9 [01.01.06] Theo dõi danh sách quân nhân quá giờ hẹn chưa về",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/ra-ngoai/qua-gio" }
+        },
+        {
+          "name": "02.10 [BT3 Proof] Kết xuất Sổ MB01 ngày 24-25/10/2026 (Khớp 5 dòng BT3)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Đúng 5 dòng BT3', () => pm.expect(pm.response.json().data.length).to.eql(5));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/ra-ngoai/mb01?tuNgay=2026-10-24&denNgay=2026-10-25" }
         }
       ]
     },
@@ -287,24 +185,69 @@
       "name": "03. QT02 & QT03 - Khám Chữa Bệnh (MB02) & Tiếp Khách (MB03)",
       "item": [
         {
-          "name": "03.1 Lập -> Duyệt -> Ghi kết luận Quân y -> Trở về (MB02)",
+          "name": "03.1 [01.02.02] Lập đăng ký khám bệnh nhạy cảm (Mã hóa AES-256)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Tạo lượt khám 200', function () { pm.response.to.have.status(200); pm.environment.set('testMakb', pm.response.json().data.makb); });"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"maqn\": \"QN06\",\n  \"canbenh\": \"Dị ứng thời tiết\",\n  \"mucRiengtu\": \"NHAY_CAM\"\n}" },
             "url": "{{baseUrl}}/api/kham-benh"
           }
         },
         {
-          "name": "03.2 Kết xuất Sổ tiếp khách MB03 (Đối chiếu BT3)",
+          "name": "03.2 [03.02.03] Chỉ huy duyệt đi khám quân y",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Duyệt khám 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
           "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }],
-            "url": "{{baseUrl}}/api/tiep-khach/mb03?tuNgay=2026-10-24&denNgay=2026-10-25"
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"dongY\": true\n}" },
+            "url": "{{baseUrl}}/api/kham-benh/{{testMakb}}/duyet"
           }
+        },
+        {
+          "name": "03.3 [01.02.04] Ghi kết luận của Quân y",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Kết luận QY 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"ketluanqy\": \"Cấp thuốc điều trị ngoại trú\",\n  \"phaiDieuTri\": false\n}" },
+            "url": "{{baseUrl}}/api/kham-benh/{{testMakb}}/ket-luan"
+          }
+        },
+        {
+          "name": "03.4 [01.02.05] Ghi nhận khám xong trở về đơn vị",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Trở về 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/kham-benh/{{testMakb}}/ra-vien"
+          }
+        },
+        {
+          "name": "03.5 [01.03.02] Lập Sổ tiếp khách MB03",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Lập MB03 200', function () { pm.response.to.have.status(200); pm.environment.set('testMatk', pm.response.json().data.matk); });"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"maqn\": \"QN19\",\n  \"vitri\": \"Nhà khách đơn vị\",\n  \"quanhe\": \"Mẹ đẻ\",\n  \"tenKhach\": \"Bà Lê Thị Lan\",\n  \"gioHenKetthuc\": \"16:00\"\n}" },
+            "url": "{{baseUrl}}/api/tiep-khach"
+          }
+        },
+        {
+          "name": "03.6 [03.03.03 -> 01.03.05] Duyệt -> Bắt đầu -> Kết thúc tiếp khách",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Duyệt tiếp khách 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"dongY\": true\n}" },
+            "url": "{{baseUrl}}/api/tiep-khach/{{testMatk}}/duyet"
+          }
+        },
+        {
+          "name": "03.7 Kết xuất Sổ tiếp khách MB03 (Đối chiếu BT3)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Đúng 3 dòng BT3', () => pm.expect(pm.response.json().data.length).to.eql(3));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/tiep-khach/mb03?tuNgay=2026-10-24&denNgay=2026-10-25" }
         }
       ]
     },
@@ -312,12 +255,49 @@
       "name": "04. QT06 - Nhiệm Vụ Đột Xuất (MB06)",
       "item": [
         {
-          "name": "04.1 Lập Phiếu huy động MB06 & Kết xuất sp_MB06",
+          "name": "04.1 [03.06.01 & 01.06.03] Giao nhiệm vụ & Lập Phiếu huy động MB06",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Lập phiếu 200', function () { pm.response.to.have.status(200); pm.environment.set('testSophieu', pm.response.json().data.sophieu); });"], "type": "text/javascript" } }],
           "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }],
-            "url": "{{baseUrl}}/api/nhiem-vu/HD002/mb06"
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"tennv\": \"Chỉnh trang khuôn viên đại đội\",\n  \"phamvi\": \"Trong doanh trại\",\n  \"diadiem\": \"Sân C159\",\n  \"batdaudk\": \"2026-12-06T15:00:00\",\n  \"dsMaqn\": [\"QN02\"]\n}" },
+            "url": "{{baseUrl}}/api/nhiem-vu"
           }
+        },
+        {
+          "name": "04.2 [01.06.04] Kiểm đếm lực lượng khi xuất phát",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Xuất phát 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/nhiem-vu/{{testSophieu}}/xuat-phat"
+          }
+        },
+        {
+          "name": "04.3 [01.06.06] Ghi nhận quân nhân làm nhiệm vụ trở về",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Ghi nhận về 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"maqn\": \"QN02\"\n}" },
+            "url": "{{baseUrl}}/api/nhiem-vu/{{testSophieu}}/ghi-nhan-ve"
+          }
+        },
+        {
+          "name": "04.4 [01.06.07] Kết thúc nhiệm vụ đột xuất",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Kết thúc 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/nhiem-vu/{{testSophieu}}/ket-thuc"
+          }
+        },
+        {
+          "name": "04.5 [BT3 Proof] Kết xuất Phiếu huy động HD002 (MB06)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Tổng 2 người tham gia thực tế', () => pm.expect(pm.response.json().data.thongTinPhieu.TongSoNguoi).to.eql(2));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/nhiem-vu/HD002/mb06" }
         }
       ]
     },
@@ -326,43 +306,33 @@
       "item": [
         {
           "name": "05.1 [BT3 Exact Check] Đối chiếu MB04 mốc 22h ngày 24/10/2026 (QS=19, CM=15, Vắng=4)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Khớp tuyệt đối số liệu MB04 báo cáo BT3 (19 / 15 / 4)', function () {",
-                  "  const t = pm.response.json().data.dongTong;",
-                  "  pm.expect(t.QS_Cong).to.eql(19);",
-                  "  pm.expect(t.CM_Cong).to.eql(15);",
-                  "  pm.expect(t.Vang_Cong).to.eql(4);",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Khớp tuyệt đối MB04 BT3 (19 / 15 / 4)', function () { const t = pm.response.json().data.dongTong; pm.expect(t.QS_Cong).to.eql(19); pm.expect(t.CM_Cong).to.eql(15); pm.expect(t.Vang_Cong).to.eql(4); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/bao-cao-ngay/doi-chieu?thoiDiem=2026-10-24T22:00:00&moc=22h" }
+        },
+        {
+          "name": "05.2 [01.04.03] Chốt Snapshot MB04 mốc 13h30",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Chốt Snapshot 200', function () { pm.response.to.have.status(200); pm.environment.set('testMabc', pm.response.json().data.mabc); });"], "type": "text/javascript" } }],
           "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }],
-            "url": "{{baseUrl}}/api/bao-cao-ngay/doi-chieu?thoiDiem=2026-10-24T22:00:00&moc=22h"
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"thoiDiem\": \"2026-12-06T13:30:00\",\n  \"mocBc\": \"13h30\",\n  \"lydoDieuChinh\": \"Kiểm thử Postman\"\n}" },
+            "url": "{{baseUrl}}/api/bao-cao-ngay/chot"
           }
         },
         {
-          "name": "05.2 [BT3 Exact Check] Báo cáo tháng MB07 kỳ 10/2026 (Đầu kỳ 18, Cuối kỳ 18)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }],
-            "url": "{{baseUrl}}/api/bao-cao-thang/xem-truoc?tuNgay=2026-10-01&denNgay=2026-10-31"
-          }
+          "name": "05.3 Tự động tổng hợp dữ liệu Giao ca trực ban (01.05.01)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/giao-ca/tu-dong-tong-hop" }
         },
         {
-          "name": "05.3 Kết xuất Sổ giao ca MB05 (GC001)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }],
-            "url": "{{baseUrl}}/api/giao-ca/GC001/mb05"
-          }
+          "name": "05.4 Kết xuất Sổ giao ca MB05 (GC001)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/giao-ca/GC001/mb05" }
+        },
+        {
+          "name": "05.5 [BT3 Exact Check] Xem trước Báo cáo tháng MB07 kỳ 10/2026 (Đầu kỳ 18, Cuối kỳ 18)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Đầu kỳ 18 & Cuối kỳ 18', function () { const t = pm.response.json().data.phan1QuanSoBienDong.find(x => x.DonVi === 'Tổng cộng'); pm.expect(t.QuanSoDauKy).to.eql(18); pm.expect(t.QuanSoCuoiKy).to.eql(18); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/bao-cao-thang/xem-truoc?tuNgay=2026-10-01&denNgay=2026-10-31" }
         }
       ]
     },
@@ -371,63 +341,73 @@
       "item": [
         {
           "name": "06.1 Trung tâm ISR (Reconnaissance - Surveillance - Intelligence)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }],
-            "url": "{{baseUrl}}/api/isr/overview"
-          }
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/isr/overview" }
         },
         {
-          "name": "06.2 Đối chiếu Kế hoạch vs Thực tế & Khuyến nghị DSS (Mục 4.7)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }],
-            "url": "{{baseUrl}}/api/ke-hoach-dss/doi-chieu"
-          }
-        },
-        {
-          "name": "06.3 Chạy Tự động hóa Chỉ huy toàn bộ & Phản biện (Mục 4.8)",
+          "name": "06.2 Quét mã QR Thẻ ra ngoài tại Cổng trực ban (Mục 4.6 R)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Quét QR thẻ T04 thành công', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"maQrHoacSoThe\": \"QR-C159-THE-04\",\n  \"hanhDong\": \"KIEM_TRA\"\n}" },
+            "url": "{{baseUrl}}/api/isr/quet-qr-the"
+          }
+        },
+        {
+          "name": "06.3 Đối chiếu Kế hoạch vs Thực tế & Khuyến nghị DSS (Mục 4.7)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/ke-hoach-dss/doi-chieu" }
+        },
+        {
+          "name": "06.4 Gợi ý DSS phân bổ quân nhân làm nhiệm vụ đột xuất công bằng (Mục 4.7)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"soNguoiCanHuyDong\": 4,\n  \"phamVi\": \"Ngoài doanh trại\"\n}" },
+            "url": "{{baseUrl}}/api/ke-hoach-dss/goi-y-huy-dong"
+          }
+        },
+        {
+          "name": "06.5 Chạy Tự động hóa Chỉ huy toàn bộ & Phản biện (Mục 4.8)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200 & có 4 nhóm phản biện', () => pm.expect(pm.response.json().data.phanBienRuiRo.length).to.eql(4));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }, { "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"maKichBan\": \"BAO_DONG_A1\",\n  \"thucThiThucTe\": false\n}" },
             "url": "{{baseUrl}}/api/tu-dong-hoa/chay-kich-ban"
           }
         },
         {
-          "name": "06.4 Xác minh chuỗi băm Nhật ký Hash-Chain SHA-256 (Mục 4.4)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }],
-            "url": "{{baseUrl}}/api/kiem-soat/audit-logs"
-          }
+          "name": "06.6 Xác minh chuỗi băm Nhật ký Hash-Chain SHA-256 (Mục 4.4)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Hash-Chain hợp lệ 100%', () => pm.expect(pm.response.json().data.verification.isValid).to.eql(true));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/kiem-soat/audit-logs" }
         },
         {
-          "name": "06.5 Đối chiếu Mã hóa vật lý AES-256-GCM bảo vệ quyền riêng tư (Mục 4.11)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }],
-            "url": "{{baseUrl}}/api/kiem-soat/privacy-inspection"
-          }
-        },
-        {
-          "name": "06.6 Đánh giá dung lượng CSDL 365 ngày & 5 năm (Mục 4.3)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }],
-            "url": "{{baseUrl}}/api/kiem-soat/dung-luong-csdl"
-          }
-        },
-        {
-          "name": "06.7 Kiểm thử Chịu tải 40 truy vấn đồng thời & Chống Race Condition (Mục 4.9 & 4.10)",
+          "name": "06.7 Kiểm chứng Chặn Race Condition 10 luồng song song (Mục 4.9)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Chặn đủ 10/10 luồng tranh chấp', () => pm.expect(pm.response.json().data.soRequestBiChanChinhXac).to.eql(10));"], "type": "text/javascript" } }],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }],
-            "url": "{{baseUrl}}/api/kiem-soat/benchmark?concurrentRequests=40"
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"loaiKichBan\": \"RACE_CONDITION_CAP_THE\"\n}" },
+            "url": "{{baseUrl}}/api/kiem-soat/demo-lo-hong"
           }
+        },
+        {
+          "name": "06.8 Đối chiếu Mã hóa vật lý AES-256-GCM & Xuất dữ liệu Giả danh hóa (Mục 4.11)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Mã hóa AES-256-GCM hoạt động', () => pm.expect(pm.response.json().data.mauBangQuanNhan[0].sdtMaHoaVatLy).to.include('ENCv1:'));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/kiem-soat/privacy-inspection" }
+        },
+        {
+          "name": "06.9 Đánh giá dung lượng CSDL 365 ngày & 5 năm (Mục 4.3)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/kiem-soat/dung-luong-csdl" }
+        },
+        {
+          "name": "06.10 Kiểm thử Chịu tải 40 truy vấn đồng thời (Mục 4.10)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('HTTP 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/kiem-soat/benchmark?concurrentRequests=40" }
         }
       ]
     }

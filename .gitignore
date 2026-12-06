@@ -4,6 +4,7 @@ bin/
 obj/
 logs/
 *.log
+*.tsbuildinfo
 .env
 .env.*
 !.env.example
