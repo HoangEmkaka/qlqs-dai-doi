@@ -1,9 +1,14 @@
 node_modules/
 dist/
+bin/
+obj/
+logs/
+*.log
 .env
 .env.*
 !.env.example
 coverage/
-*.log
 .DS_Store
 .vscode/
+.vs/
+*.tsbuildinfo
