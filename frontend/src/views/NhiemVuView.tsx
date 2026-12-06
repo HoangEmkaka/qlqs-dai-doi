@@ -107,7 +107,6 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
     <div className="space-y-4">
       <DataTable
         title="Danh Sách Nhiệm Vụ Đột Xuất"
-        subtitle="Nhiệm vụ ngoài doanh trại bắt buộc có địa điểm & tính vắng mặt; nhiệm vụ trong doanh trại vẫn tính có mặt"
         loading={loading}
         onRefresh={() => load()}
         data={list}
@@ -181,7 +180,6 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Giao nhiệm vụ & Huy động lực lượng"
-        subtitle="Tạo nhiệm vụ đột xuất và phân công quân nhân đang có mặt tại đơn vị"
         size="xl"
         onSubmit={submitCreate}
       >

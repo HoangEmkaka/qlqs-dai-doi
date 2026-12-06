@@ -216,7 +216,6 @@ export function NangCaoView({
       <div className="space-y-4">
         <DataTable
           title="Đối Sánh Kế Hoạch Quân Số & Thực Tế"
-          subtitle="Tự động tính toán độ lệch giữa định mức kế hoạch và quân số thực tế để đưa ra khuyến nghị chỉ huy"
           loading={loading}
           onRefresh={() => loadDss()}
           data={dssRows}
@@ -405,7 +404,6 @@ export function NangCaoView({
 
             <DataTable
               title="Cảnh Báo Giám Sát Thời Gian Thực & Phát Hiện Bất Thường"
-              subtitle="Tự động phát hiện cụm dịch tễ theo lớp, quân nhân quá giờ hẹn về và tần suất vi phạm giờ giấc"
               loading={loading}
               onRefresh={() => loadAlerts()}
               data={alertRows}
@@ -450,7 +448,6 @@ export function NangCaoView({
         ) : (
           <DataTable
             title="Bảng Thống Kê Chấp Hành Giờ Giấc Ra Vào"
-            subtitle="Bấm nút 'Chạy mô phỏng Điều phối tự động' phía trên để chạy kịch bản tự động hóa 4 bước kèm phân tích phản biện"
             loading={loading}
             onRefresh={() => loadKyLuat()}
             data={kyLuatRows}
@@ -548,7 +545,6 @@ export function NangCaoView({
           open={!!autoModal}
           onClose={() => setAutoModal(null)}
           title="Mô phỏng Phương án Điều phối Tự động & Phân tích Phản biện"
-          subtitle="Minh họa chu trình tự động hoàn toàn và phân tích các giới hạn cần con người kiểm soát"
           size="2xl"
           hideFooter
         >
@@ -691,7 +687,6 @@ export function NangCaoView({
         <div className="space-y-5">
           <DataTable
             title="Kiểm Tra Dữ Liệu Quân Nhân Đã Mã Hóa Trong Lưu Trữ"
-            subtitle={privacyData?.thuatToan}
             data={privacyData?.mauBangQuanNhan || []}
             extraActions={[
               {

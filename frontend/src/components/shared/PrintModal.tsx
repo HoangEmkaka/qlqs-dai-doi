@@ -23,7 +23,7 @@ export function PrintModal({
   children,
 }: PrintModalProps) {
   return (
-    <FormModal open={open} onClose={onClose} title={title} subtitle="Biểu mẫu chuẩn in A4" size="2xl" hideFooter>
+    <FormModal open={open} onClose={onClose} title={title} size="2xl" hideFooter>
       <div className="flex justify-end mb-3 print:hidden">
         <button
           type="button"

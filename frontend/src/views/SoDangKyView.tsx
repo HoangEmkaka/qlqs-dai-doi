@@ -244,7 +244,6 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
       {subTab === 'mb01' && (
         <DataTable
           title="Sổ Đăng Ký Quân Nhân Ra Vào Doanh Trại"
-          subtitle="Theo dõi đề xuất từ lớp trưởng, trình trực ban xác nhận, chỉ huy phê duyệt, cấp và thu hồi thẻ khi trở về"
           loading={loading}
           onRefresh={() => loadData()}
           data={raNgoai}
@@ -350,7 +349,6 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
       {subTab === 'mb02' && (
         <DataTable
           title="Sổ Khám Chữa Bệnh Quân Nhân"
-          subtitle="Thông tin bệnh lý nhạy cảm được bảo vệ và phân quyền hiển thị phù hợp theo quy định"
           loading={loading}
           onRefresh={() => loadData()}
           data={khamBenh}
@@ -431,7 +429,6 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
       {subTab === 'mb03' && (
         <DataTable
           title="Sổ Đăng Ký Tiếp Khách"
-          subtitle="Xác định đầy đủ vị trí tiếp khách và mối quan hệ thân nhân trước khi trình Chỉ huy phê duyệt"
           loading={loading}
           onRefresh={() => loadData()}
           data={tiepKhach}
@@ -523,7 +520,6 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             ? 'Đăng ký quân nhân đi khám chữa bệnh'
             : 'Đăng ký quân nhân tiếp khách'
         }
-        subtitle="Chỉ liệt kê quân nhân đang có mặt thực tế tại đơn vị"
         size="md"
         onSubmit={handleAddSubmit}
       >
@@ -636,7 +632,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         )}
 
         {actionModal?.type === 'rn-capthe' && (
-          <FormField label="Chọn thẻ ra ngoài trạng thái 'Sẵn sàng' (Để trống nếu đi phép dài ngày)" hint="Hệ thống cập nhật đồng thời trạng thái thẻ và sổ ra vào">
+          <FormField label="Chọn thẻ ra ngoài trạng thái 'Sẵn sàng' (Để trống nếu đi phép dài ngày)">
             <select className={inputCls} value={actForm.sothe} onChange={(e) => setActForm({ ...actForm, sothe: e.target.value })}>
               <option value="">-- Không cấp thẻ (Đi phép có giấy phép riêng) --</option>
               {availableCards.map((c) => (
