@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, Users, UserCheck, UserMinus, CreditCard, AlertTriangle, LogIn } from 'lucide-react';
 import { api, UserInfo } from '../api/client';
+import { getPermissions } from '../auth/permissions';
 import { DataTable, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
 import { StatusBadge, getDisplayLabel, inputCls } from '../components/shared/FormModal';
 
@@ -105,7 +106,16 @@ export function LoginView({ onLoginSuccess, notify }: { onLoginSuccess: (token: 
   );
 }
 
-export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 'ok' | 'err') => void; onNavigate: (tab: string) => void }) {
+export function DashboardView({
+  user,
+  notify,
+  onNavigate,
+}: {
+  user: UserInfo;
+  notify: (m: string, t?: 'ok' | 'err') => void;
+  onNavigate: (tab: string) => void;
+}) {
+  const perm = getPermissions(user);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [alerts, setAlerts] = useState<any[]>([]);
@@ -116,13 +126,15 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
   const load = async (page = alertPage, search = alertSearch) => {
     setLoading(true);
     try {
-      const [sumRes, alertRes] = await Promise.all([
-        api.get('/dashboard/summary'),
-        api.get(buildPagedUrl('/isr/canh-bao', page, search)),
-      ]);
+      const sumRes = await api.get('/dashboard/summary');
       setData(sumRes.data);
-      setAlerts(alertRes.data || []);
-      setAlertMeta(normalizeMeta(alertRes.meta, page, (alertRes.data || []).length));
+      if (perm.canViewCompanyCardsAndAlerts) {
+        const alertRes = await api.get(buildPagedUrl('/isr/canh-bao', page, search));
+        setAlerts(alertRes.data || []);
+        setAlertMeta(normalizeMeta(alertRes.meta, page, (alertRes.data || []).length));
+      } else {
+        setAlerts([]);
+      }
     } catch (e: any) {
       notify(e.message, 'err');
     } finally {
@@ -132,7 +144,7 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
 
   useEffect(() => {
     load(alertPage, alertSearch);
-  }, [alertPage, alertSearch]);
+  }, [alertPage, alertSearch, user.username]);
 
   const units: any[] = data?.unitBreakdown || [];
   const tongRow = units.find((u) => u.MaDV === 'TONG') || {};
@@ -146,10 +158,10 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
   return (
     <div className="space-y-5">
       {/* Thẻ chỉ số nhanh */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div className={`grid grid-cols-2 ${perm.canViewCompanyCardsAndAlerts ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3.5`}>
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>QUÂN SỐ QUẢN LÝ</span>
+            <span>{perm.isLopTruong ? `QUÂN SỐ ${user.tenDV?.toUpperCase() || 'LỚP'}` : 'QUÂN SỐ QUẢN LÝ'}</span>
             <Users className="w-4 h-4 text-slate-700" />
           </div>
           <p className="text-2xl font-extrabold text-slate-900 mt-1">{tongRow.QS_Cong ?? 0}</p>
@@ -183,33 +195,37 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
           className="bg-white p-4 rounded-2xl border border-sky-200 shadow-xs cursor-pointer hover:bg-sky-50/40 transition"
         >
           <div className="flex items-center justify-between text-sky-700 text-xs font-semibold">
-            <span>THẺ RA NGOÀI SẴN SÀNG</span>
+            <span>{perm.canViewCompanyCardsAndAlerts ? 'THẺ RA NGOÀI SẴN SÀNG' : 'ĐỀ XUẤT ĐANG CHỜ'}</span>
             <CreditCard className="w-4 h-4" />
           </div>
-          <p className="text-2xl font-extrabold text-sky-700 mt-1">{cardReady}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{totalPending} lượt đang chờ duyệt</p>
+          <p className="text-2xl font-extrabold text-sky-700 mt-1">{perm.canViewCompanyCardsAndAlerts ? cardReady : totalPending}</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {perm.canViewCompanyCardsAndAlerts ? `${totalPending} lượt đang chờ duyệt` : `${counters.quaGioRaNgoai ?? 0} đ/c quá giờ hẹn về`}
+          </p>
         </div>
 
-        <div
-          onClick={() => onNavigate('isr-auto')}
-          className="bg-white p-4 rounded-2xl border border-rose-200 shadow-xs cursor-pointer hover:bg-rose-50/40 transition"
-        >
-          <div className="flex items-center justify-between text-rose-700 text-xs font-semibold">
-            <span>CẢNH BÁO GIÁM SÁT</span>
-            <AlertTriangle className="w-4 h-4" />
+        {perm.canViewCompanyCardsAndAlerts && (
+          <div
+            onClick={() => onNavigate('isr-auto')}
+            className="bg-white p-4 rounded-2xl border border-rose-200 shadow-xs cursor-pointer hover:bg-rose-50/40 transition"
+          >
+            <div className="flex items-center justify-between text-rose-700 text-xs font-semibold">
+              <span>CẢNH BÁO GIÁM SÁT</span>
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <p className="text-2xl font-extrabold text-rose-700 mt-1">{counters.canhBaoChuaXuLy ?? 0}</p>
+            <p className="text-[11px] text-rose-600 mt-0.5">{counters.quaGioRaNgoai ?? 0} đ/c quá giờ hẹn về</p>
           </div>
-          <p className="text-2xl font-extrabold text-rose-700 mt-1">{counters.canhBaoChuaXuLy ?? 0}</p>
-          <p className="text-[11px] text-rose-600 mt-0.5">{counters.quaGioRaNgoai ?? 0} đ/c quá giờ hẹn về</p>
-        </div>
+        )}
       </div>
 
       {/* Bảng 1: Tổng hợp quân số thời gian thực theo từng đơn vị */}
       <DataTable
-        title="Bảng Tổng Hợp Quân Số Thực Tế Theo Đơn Vị"
+        title={perm.isLopTruong ? `Quân Số Thực Tế — ${user.tenDV || 'Lớp'}` : 'Bảng Tổng Hợp Quân Số Thực Tế Theo Đơn Vị'}
         subtitle={data?.serverTime ? `Cập nhật: ${data.serverTime}` : undefined}
         loading={loading}
         onRefresh={() => load()}
-        data={units}
+        data={perm.isLopTruong ? units.filter((u) => u.MaDV !== 'TONG') : units}
         columns={[
           { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
           {
@@ -247,28 +263,30 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
         ]}
       />
 
-      {/* Bảng 2: Cảnh báo giám sát đang hiệu lực */}
-      <DataTable
-        title="Danh Sách Cảnh Báo Giám Sát Đang Hiệu Lực"
-        loading={loading}
-        data={alerts}
-        onSearchChange={(q) => {
-          setAlertSearch(q);
-          setAlertPage(1);
-        }}
-        serverPagination={{
-          ...alertMeta,
-          onPageChange: (p) => setAlertPage(p),
-        }}
-        columns={[
-          { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
-          { key: 'phan_loai_isr', header: 'Phân loại giám sát', render: (r) => <StatusBadge value={r.phan_loai_isr} /> },
-          { key: 'muc_do', header: 'Mức độ', render: (r) => <StatusBadge value={r.muc_do} /> },
-          { key: 'tieu_de', header: 'Nội dung cảnh báo', className: 'font-semibold' },
-          { key: 'noi_dung', header: 'Chi tiết phát hiện', className: 'max-w-md' },
-          { key: 'thoigian', header: 'Thời điểm' },
-        ]}
-      />
+      {/* Bảng 2: Cảnh báo giám sát đang hiệu lực (Chỉ dành cho Chỉ huy / Trực ban / Admin) */}
+      {perm.canViewCompanyCardsAndAlerts && (
+        <DataTable
+          title="Danh Sách Cảnh Báo Giám Sát Đang Hiệu Lực"
+          loading={loading}
+          data={alerts}
+          onSearchChange={(q) => {
+            setAlertSearch(q);
+            setAlertPage(1);
+          }}
+          serverPagination={{
+            ...alertMeta,
+            onPageChange: (p) => setAlertPage(p),
+          }}
+          columns={[
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
+            { key: 'phan_loai_isr', header: 'Phân loại giám sát', render: (r) => <StatusBadge value={r.phan_loai_isr} /> },
+            { key: 'muc_do', header: 'Mức độ', render: (r) => <StatusBadge value={r.muc_do} /> },
+            { key: 'tieu_de', header: 'Nội dung cảnh báo', className: 'font-semibold' },
+            { key: 'noi_dung', header: 'Chi tiết phát hiện', className: 'max-w-md' },
+            { key: 'thoigian', header: 'Thời điểm' },
+          ]}
+        />
+      )}
     </div>
   );
 }

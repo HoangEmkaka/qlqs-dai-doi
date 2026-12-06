@@ -38,17 +38,20 @@ public class DanhMucController : BaseApiController
     [HttpGet("don-vi")]
     public async Task<IActionResult> GetDonVi([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.InternalStaff);
         var (p, ps) = ParsePaging(page, pageSize, all);
+        var effMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : null;
         const string fromWhere = @"
             FROM dbo.DONVI d
-            WHERE (@search IS NULL OR @search = '' OR d.tendv LIKE N'%' + @search + N'%' OR d.loaidv LIKE N'%' + @search + N'%')";
+            WHERE (@madv IS NULL OR d.madv = @madv)
+              AND (@search IS NULL OR @search = '' OR d.tendv LIKE N'%' + @search + N'%' OR d.loaidv LIKE N'%' + @search + N'%')";
         var paged = await _db.QueryPagedAsync(
             $"SELECT COUNT(*) {fromWhere}",
             $@"SELECT d.madv, d.tendv, d.loaidv,
                       (SELECT COUNT(*) FROM dbo.QUANNHAN q WHERE q.madv = d.madv AND q.trangthai = N'Đang quản lý') AS quanSoHienTai
                {fromWhere}",
             "d.madv",
-            new { search = search?.Trim() },
+            new { madv = effMadv, search = search?.Trim() },
             p, ps);
         return OkPaged(paged);
     }
@@ -88,6 +91,7 @@ public class DanhMucController : BaseApiController
     [HttpGet("the-ra-ngoai")]
     public async Task<IActionResult> GetTheRaNgoai([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.THERANGOAI t
@@ -147,6 +151,7 @@ public class DanhMucController : BaseApiController
     {
         var (p, ps) = ParsePaging(page, pageSize, all);
         var effectiveMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : madv;
+        var ownMaqn = CurrentUser.VaiTro == Roles.QuanNhan ? (CurrentUser.MaQN ?? "__NONE__") : null;
         var cleanSearch = search?.Trim();
         var sdtBlind = (!string.IsNullOrWhiteSpace(cleanSearch) && cleanSearch.All(char.IsDigit) && cleanSearch.Length >= 8)
             ? _security.ComputeBlindIndex(cleanSearch)
@@ -155,7 +160,8 @@ public class DanhMucController : BaseApiController
         const string fromWhere = @"
             FROM dbo.QUANNHAN q
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
-            WHERE (@madv IS NULL OR @madv = '' OR q.madv = @madv)
+            WHERE (@ownMaqn IS NULL OR q.maqn = @ownMaqn)
+              AND (@madv IS NULL OR @madv = '' OR q.madv = @madv)
               AND (@trangthai IS NULL OR @trangthai = '' OR q.trangthai = @trangthai)
               AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR q.maqn LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%' OR q.capbac LIKE N'%' + @search + N'%' OR q.chucvu LIKE N'%' + @search + N'%' OR (@blind IS NOT NULL AND q.sdt_blind_idx = @blind))
               AND (@chiDangCoMat = 0 OR (
@@ -179,7 +185,7 @@ public class DanhMucController : BaseApiController
                       END AS tinhTrangHienTai
                {fromWhere}",
             "q.madv, q.maqn",
-            new { madv = effectiveMadv, trangthai, search = cleanSearch, blind = sdtBlind, chiDangCoMat = chiDangCoMat ? 1 : 0 },
+            new { ownMaqn, madv = effectiveMadv, trangthai, search = cleanSearch, blind = sdtBlind, chiDangCoMat = chiDangCoMat ? 1 : 0 },
             p, ps);
 
         foreach (var row in paged.Items)
@@ -285,7 +291,7 @@ public class DanhMucController : BaseApiController
     [HttpGet("tai-khoan")]
     public async Task<IActionResult> GetTaiKhoan([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        RequireRoles(Roles.Admin, Roles.ChiHuy);
+        RequireRoles(Roles.Admin);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.TAIKHOAN t

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, CheckCircle, FileCheck2 } from 'lucide-react';
 import { api, localDateInput, localDateTimeInput, UserInfo } from '../api/client';
+import { getPermissions } from '../auth/permissions';
 import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, getDisplayLabel, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
@@ -55,7 +56,7 @@ export function BaoCaoGiaoCaThangView({
   });
 
   // Biến động & Báo cáo tháng state
-  const [qt07Tab, setQt07Tab] = useState<'mb08' | 'mb07'>('mb08');
+  const [qt07Tab, setQt07Tab] = useState<'mb08' | 'mb07'>(() => (user.vaiTro === 'BP1_TRUCBAN' ? 'mb07' : 'mb08'));
   const [bienDong, setBienDong] = useState<any[]>([]);
   const [bdPage, setBdPage] = useState(1);
   const [bdSearch, setBdSearch] = useState('');
@@ -86,8 +87,11 @@ export function BaoCaoGiaoCaThangView({
   });
   const [bctForm, setBctForm] = useState({ tuNgay: '2026-10-01', denNgay: '2026-10-31', nguoiLap: '' });
 
-  const isCommand = user.vaiTro === 'ADMIN' || user.vaiTro === 'BP3_CHIHUY';
-  const isDutyOrCmd = isCommand || user.vaiTro === 'BP1_TRUCBAN';
+  const perm = getPermissions(user);
+
+  useEffect(() => {
+    setQt07Tab(user.vaiTro === 'BP1_TRUCBAN' ? 'mb07' : 'mb08');
+  }, [user.username, user.vaiTro]);
 
   const loadMb04List = async (p = mb04Page, s = mb04Search) => {
     const res = await api.get(buildPagedUrl('/bao-cao-ngay', p, s));
@@ -117,16 +121,21 @@ export function BaoCaoGiaoCaThangView({
     setLoading(true);
     try {
       if (mode === 'mb04') {
-        const [dc, dv] = await Promise.all([api.get('/bao-cao-ngay/doi-chieu'), api.get('/don-vi?pageSize=200')]);
+        const dc = await api.get('/bao-cao-ngay/doi-chieu');
         setDoiChieu(dc.data?.chiTietDonVi || []);
-        setDonVi(dv.data || []);
+        if (perm.canReportClassStrength) {
+          const dv = await api.get('/don-vi?pageSize=200');
+          setDonVi(dv.data || []);
+        }
         await loadMb04List();
       } else if (mode === 'mb05') {
         await loadGiaoCaList();
       } else {
-        const [qn, dv] = await Promise.all([api.get('/quan-nhan?pageSize=200'), api.get('/don-vi?pageSize=200')]);
-        setSoldiers(qn.data || []);
-        setDonVi(dv.data || []);
+        if (perm.canManageMovements) {
+          const [qn, dv] = await Promise.all([api.get('/quan-nhan?pageSize=200'), api.get('/don-vi?pageSize=200')]);
+          setSoldiers(qn.data || []);
+          setDonVi(dv.data || []);
+        }
         await Promise.all([loadBienDongList(), loadBaoCaoThangList()]);
       }
     } catch (e: any) {
@@ -138,7 +147,7 @@ export function BaoCaoGiaoCaThangView({
 
   useEffect(() => {
     load();
-  }, [mode]);
+  }, [mode, user.username]);
 
   useEffect(() => {
     if (mode !== 'mb04') return;
@@ -177,22 +186,33 @@ export function BaoCaoGiaoCaThangView({
     return (
       <div className="space-y-5">
         <DataTable
-          title="Đối Chiếu Quân Số Các Lớp Báo Lên Với Sổ Nghiệp Vụ"
+          title={perm.isLopTruong ? 'Đối Chiếu Quân Số Lớp Với Sổ Nghiệp Vụ' : 'Đối Chiếu Quân Số Các Lớp Báo Lên Với Sổ Nghiệp Vụ'}
           loading={loading}
           onRefresh={load}
           data={doiChieu}
           extraActions={
-            user.vaiTro !== 'MT1_QUANNHAN'
+            perm.canReportClassStrength
               ? [
                   {
-                    label: 'Lớp trưởng báo quân số lớp',
-                    onClick: () => setBaoLopOpen(true),
+                    label: 'Báo quân số lớp',
+                    onClick: () => {
+                      const defaultDv = user.maDVPhamVi || donVi[0]?.madv || 'DV01';
+                      const curRow = doiChieu.find((x: any) => (x.madv || '').toUpperCase() === defaultDv.toUpperCase());
+                      setBaoLopForm({
+                        madv: defaultDv,
+                        qsTongBao: curRow?.qsCong ?? 4,
+                        qsComatBao: curRow?.cmCong ?? 3,
+                        qsVangBao: curRow?.vangCong ?? 1,
+                        chitietVangBao: curRow?.lyDoVangHeThong || '',
+                      });
+                      setBaoLopOpen(true);
+                    },
                   },
                 ]
               : []
           }
           primaryAction={
-            isDutyOrCmd
+            perm.canLockDailyReport
               ? {
                   label: 'Chốt Báo cáo quân số ngày',
                   onClick: () => setChotMb04Open(true),
@@ -261,7 +281,8 @@ export function BaoCaoGiaoCaThangView({
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Ký & In báo cáo
+                  <Printer className="w-3.5 h-3.5" />{' '}
+                  {perm.isLopTruong ? 'Xem & Ký lớp' : perm.canSignDailyReportCommander ? 'Xem & Ký duyệt' : 'Xem & In báo cáo'}
                 </button>
               ),
             },
@@ -369,7 +390,7 @@ export function BaoCaoGiaoCaThangView({
         >
           {mb04Detail && (
             <div className="space-y-3">
-              {isCommand && mb04Detail.baoCao.trangthai_bc !== 'DA_KY_DUYET' && (
+              {perm.canSignDailyReportCommander && mb04Detail.baoCao.trangthai_bc !== 'DA_KY_DUYET' && (
                 <div className="flex justify-end print:hidden">
                   <button
                     type="button"
@@ -421,7 +442,7 @@ export function BaoCaoGiaoCaThangView({
                       <td className="border border-slate-400 p-1.5 text-center">
                         {c.loptruong_xacnhan ? (
                           <span className="text-emerald-700 font-bold">Đã ký: {c.hoten_loptruong}</span>
-                        ) : (
+                        ) : perm.canSignClassRow(c.madv) ? (
                           <button
                             type="button"
                             onClick={async () => {
@@ -439,6 +460,8 @@ export function BaoCaoGiaoCaThangView({
                           >
                             Ký xác nhận lớp
                           </button>
+                        ) : (
+                          <span className="text-slate-400">Chưa ký</span>
                         )}
                       </td>
                     </tr>
@@ -479,7 +502,7 @@ export function BaoCaoGiaoCaThangView({
             onPageChange: (p) => setGcPage(p),
           }}
           primaryAction={
-            isDutyOrCmd
+            perm.canCreateAndReceiveHandover
               ? {
                   label: 'Lập Sổ giao ca mới',
                   onClick: async () => {
@@ -520,7 +543,7 @@ export function BaoCaoGiaoCaThangView({
               header: 'Thao tác giao nhận',
               render: (r) => (
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  {isDutyOrCmd && !r.matbnhan && (
+                  {perm.canCreateAndReceiveHandover && !r.matbnhan && (
                     <>
                       <button
                         type="button"
@@ -550,7 +573,7 @@ export function BaoCaoGiaoCaThangView({
                       </button>
                     </>
                   )}
-                  {isCommand && r.matbnhan && !r.trucchihuy && (
+                  {perm.canSignHandoverCommander && r.matbnhan && !r.trucchihuy && (
                     <button
                       type="button"
                       onClick={async () => {
@@ -729,7 +752,7 @@ export function BaoCaoGiaoCaThangView({
             onPageChange: (p) => setBdPage(p),
           }}
           primaryAction={
-            isCommand
+            perm.canManageMovements
               ? {
                   label: 'Thêm quyết định biến động',
                   onClick: () => {
@@ -760,28 +783,32 @@ export function BaoCaoGiaoCaThangView({
             { key: 'tenDonViMoi', header: 'Đơn vị mới' },
             { key: 'chucvumoi', header: 'Chức vụ mới' },
             { key: 'trangthai_apdung', header: 'Trạng thái', render: (r) => <StatusBadge value={r.trangthai_apdung} /> },
-            {
-              key: 'act',
-              header: 'Thao tác',
-              render: (r) =>
-                isCommand && r.trangthai_apdung === 'CHO_AP_DUNG' ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await api.post(`/bien-dong/${r.mabd}/ap-dung`);
-                        notify('Đã áp dụng biến động vào hồ sơ quân nhân.');
-                        load();
-                      } catch (err: any) {
-                        notify(err.message, 'err');
-                      }
-                    }}
-                    className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg"
-                  >
-                    Áp dụng
-                  </button>
-                ) : null,
-            },
+            ...(perm.canManageMovements
+              ? [
+                  {
+                    key: 'act',
+                    header: 'Thao tác',
+                    render: (r: any) =>
+                      r.trangthai_apdung === 'CHO_AP_DUNG' ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await api.post(`/bien-dong/${r.mabd}/ap-dung`);
+                              notify('Đã áp dụng biến động vào hồ sơ quân nhân.');
+                              load();
+                            } catch (err: any) {
+                              notify(err.message, 'err');
+                            }
+                          }}
+                          className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg"
+                        >
+                          Áp dụng
+                        </button>
+                      ) : null,
+                  },
+                ]
+              : []),
           ]}
         />
       ) : (
@@ -809,7 +836,7 @@ export function BaoCaoGiaoCaThangView({
             },
           ]}
           primaryAction={
-            isDutyOrCmd
+            perm.canCreateMonthlyReport
               ? {
                   label: 'Lập Báo cáo tháng mới',
                   onClick: () => setBctOpen(true),
@@ -829,7 +856,7 @@ export function BaoCaoGiaoCaThangView({
               header: 'Thao tác',
               render: (r) => (
                 <div className="flex gap-1.5">
-                  {isCommand && r.trangthai === 'CHO_DUYET' && (
+                  {perm.canApproveMonthlyReport && r.trangthai === 'CHO_DUYET' && (
                     <button
                       type="button"
                       onClick={async () => {

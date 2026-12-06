@@ -72,7 +72,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpPost("bao-cao-ngay/bao-quan-so-lop")]
     public async Task<IActionResult> BaoQuanSoLop([FromBody] BaoQuanSoLopDto dto)
     {
-        RequireRoles(Roles.InternalStaff);
+        RequireRoles(Roles.LopTruong, Roles.Admin);
         EnforceUnitScope(dto.Madv);
         if (dto.QsComatBao + dto.QsVangBao != dto.QsTongBao)
             throw AppException.BadRequest("Số có mặt + Số vắng phải bằng Tổng quân số lớp báo cáo.");
@@ -94,6 +94,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("bao-cao-ngay/doi-chieu")]
     public async Task<IActionResult> DoiChieuQuanSoCacLop([FromQuery] DateTime? thoiDiem = null, [FromQuery] string moc = "22h")
     {
+        RequireRoles(Roles.InternalStaff);
         // 01.04.01. Đối chiếu quân số các lớp với sổ đăng ký và phiếu huy động
         var td = thoiDiem ?? DateTime.Now;
         var sysRows = await _db.ExecuteSpAsync("dbo.sp_MB04_ChiTietQuanSo", new { ThoiDiem = td });
@@ -107,6 +108,8 @@ public class BaoCaoVaGiaoCaController : BaseApiController
         {
             var madv = r["MaDV"]?.ToString() ?? "";
             if (madv == "TONG") continue;
+            if (CurrentUser.VaiTro == Roles.LopTruong && !string.Equals(madv, CurrentUser.MaDVPhamVi, StringComparison.OrdinalIgnoreCase))
+                continue;
             var qsCong = Convert.ToInt32(r["QS_Cong"] ?? 0);
             var vangCong = Convert.ToInt32(r["Vang_Cong"] ?? 0);
             lopMap.TryGetValue(madv, out var bao);
@@ -147,6 +150,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("bao-cao-ngay")]
     public async Task<IActionResult> GetDanhSachBaoCaoNgay([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.InternalStaff);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.BAOCAO_QUANSO_NGAY b
@@ -168,6 +172,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("bao-cao-ngay/{mabc}")]
     public async Task<IActionResult> GetChiTietBaoCaoNgay(string mabc)
     {
+        RequireRoles(Roles.InternalStaff);
         var header = await _db.QueryFirstOrDefaultAsync(@"
             SELECT b.*, tb.hoten AS hotenTrucBan, ch.hoten AS hotenTrucChiHuy
             FROM dbo.BAOCAO_QUANSO_NGAY b
@@ -184,7 +189,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     public async Task<IActionResult> ChotBaoCaoNgay([FromBody] ChotBaoCaoNgayDto dto)
     {
         // 01.04.02 (Chốt mốc 22h) & 01.04.03 (Chốt mốc 13h30 - Không ghi đè mốc 22h!)
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.TrucBan, Roles.Admin);
         if (dto.MocBc != "22h" && dto.MocBc != "13h30")
             throw AppException.BadRequest("Mốc báo cáo chỉ nhận giá trị '22h' hoặc '13h30'.");
 
@@ -280,7 +285,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     public async Task<IActionResult> LopTruongXacNhanMb04(string mabc, [FromBody] LopXacNhanMb04Dto dto)
     {
         // 02.04.05. Xác nhận quân số của lớp trên Sổ tổng hợp
-        RequireRoles(Roles.LopTruong, Roles.Admin, Roles.TrucBan);
+        RequireRoles(Roles.LopTruong, Roles.Admin);
         EnforceUnitScope(dto.Madv);
 
         if (!dto.DongY)
@@ -330,6 +335,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("giao-ca/tu-dong-tong-hop")]
     public async Task<IActionResult> TuDongTongHopGiaoCa()
     {
+        RequireRoles(Roles.CommandAndDuty);
         var now = DateTime.Now;
         var mb04 = await _db.ExecuteSpAsync("dbo.sp_MB04_ChiTietQuanSo", new { ThoiDiem = now });
         var tongRow = mb04.First(x => x["MaDV"]?.ToString() == "TONG");
@@ -365,6 +371,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("giao-ca")]
     public async Task<IActionResult> GetDanhSachGiaoCa([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.GIAOCA g
@@ -385,6 +392,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("giao-ca/{magc}/mb05")]
     public async Task<IActionResult> PrintMb05(string magc)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var row = (await _db.ExecuteSpAsync("dbo.sp_MB05_SoGiaoCa", new { MaGiaoCa = magc })).FirstOrDefault()
             ?? throw AppException.NotFound("Không tìm thấy sổ giao ca.");
         var viecTon = await _db.QueryListAsync("SELECT * FROM dbo.VIEC_TON_GIAOCA WHERE magc = @magc", new { magc });
@@ -395,7 +403,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     public async Task<IActionResult> CreateGiaoCa([FromBody] CreateGiaoCaDto dto)
     {
         // 01.05.01. Lập Sổ giao ca trực ban (MB05)
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.TrucBan, Roles.Admin);
         if (dto.Sovang > dto.Tongqs)
             throw AppException.BadRequest("Số vắng mặt không được lớn hơn tổng quân số (CK_GC_Vang).");
 
@@ -451,7 +459,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     public async Task<IActionResult> KiemTraGiaoCa(string magc, [FromBody] KiemTraGiaoCaDto dto)
     {
         // 01.05.02. Kiểm tra nội dung giao ca
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.TrucBan, Roles.Admin);
         var tt = dto.KhopThucTe ? "CHO_NHAN" : "CO_CHENH_LECH";
         var cl = dto.KhopThucTe ? null : dto.ChenhLech?.Trim();
         await _db.ExecuteAsync("UPDATE dbo.GIAOCA SET trangthai_gc = @tt, chenhlech_gc = @cl WHERE magc = @magc", new { magc, tt, cl });
@@ -465,7 +473,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     public async Task<IActionResult> TiepNhanPhienTruc(string magc, [FromBody] NhanPhienDto dto)
     {
         // 01.05.03. Tiếp nhận phiên trực
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.TrucBan, Roles.Admin);
         var gc = await _db.QueryFirstOrDefaultAsync("SELECT * FROM dbo.GIAOCA WHERE magc = @magc", new { magc })
             ?? throw AppException.NotFound("Không tìm thấy sổ giao ca.");
 
@@ -525,6 +533,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("bien-dong")]
     public async Task<IActionResult> GetBienDong([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.BIENDONG b
@@ -687,6 +696,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("bao-cao-thang/xem-truoc")]
     public async Task<IActionResult> XemTruocBaoCaoThang([FromQuery] DateTime? tuNgay = null, [FromQuery] DateTime? denNgay = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var from = tuNgay ?? new DateTime(2026, 10, 1);
         var to = denNgay ?? new DateTime(2026, 10, 31);
         var nguoiLap = CurrentUser.HoTen.Split('(')[0].Trim();
@@ -703,6 +713,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("bao-cao-thang")]
     public async Task<IActionResult> GetDanhSachBaoCaoThang([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var (p, ps) = ParsePaging(page, pageSize, all);
         const string fromWhere = @"
             FROM dbo.BAOCAO_THANG_SNAPSHOT
@@ -720,6 +731,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     [HttpGet("bao-cao-thang/{mabcThang}")]
     public async Task<IActionResult> GetChiTietBaoCaoThang(string mabcThang)
     {
+        RequireRoles(Roles.CommandAndDuty);
         var row = await _db.QueryFirstOrDefaultAsync("SELECT * FROM dbo.BAOCAO_THANG_SNAPSHOT WHERE mabc_thang = @mabcThang", new { mabcThang })
             ?? throw AppException.NotFound("Không tìm thấy báo cáo tháng.");
         return OkResult(new
@@ -735,7 +747,7 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     public async Task<IActionResult> LapBaoCaoThang([FromBody] CreateBaoCaoThangDto dto)
     {
         // 01.07.03. Lập Báo cáo quân số và biến động tháng (MB07)
-        RequireRoles(Roles.CommandAndDuty);
+        RequireRoles(Roles.TrucBan, Roles.Admin);
         var nguoiLap = string.IsNullOrWhiteSpace(dto.NguoiLap)
             ? CurrentUser.HoTen.Split('(')[0].Replace("Thượng sĩ ", "").Trim()
             : dto.NguoiLap.Trim();

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, Sparkles, Play, CheckCircle2, UserPlus } from 'lucide-react';
 import { api, localDateTimeInput, UserInfo } from '../api/client';
+import { getPermissions } from '../auth/permissions';
 import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
@@ -34,19 +35,27 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
   const [addMemberMaqn, setAddMemberMaqn] = useState('');
   const [dssNote, setDssNote] = useState('');
 
-  const isDutyOrCmd = user.vaiTro === 'ADMIN' || user.vaiTro === 'BP3_CHIHUY' || user.vaiTro === 'BP1_TRUCBAN';
-  const canSelectSoldiers = user.vaiTro !== 'MT1_QUANNHAN';
+  const perm = getPermissions(user);
+  const canProcessDetailRows = perm.canOperateTaskFieldActions || perm.canModifyRunningTaskForce;
 
   const load = async (p = page, q = search) => {
     setLoading(true);
     try {
-      const [nvRes, qnRes] = await Promise.all([
-        api.get(buildPagedUrl('/nhiem-vu', p, q)),
-        api.get('/quan-nhan?chiDangCoMat=true&pageSize=200'),
-      ]);
-      setList(nvRes.data || []);
-      setMeta(normalizeMeta(nvRes.meta, p, (nvRes.data || []).length));
-      setSoldiers(qnRes.data || []);
+      const nvPromise = api.get(buildPagedUrl('/nhiem-vu', p, q));
+      if (perm.canCreateTask || perm.canNominateClassSoldiers) {
+        const [nvRes, qnRes] = await Promise.all([
+          nvPromise,
+          api.get('/quan-nhan?chiDangCoMat=true&pageSize=200'),
+        ]);
+        setList(nvRes.data || []);
+        setMeta(normalizeMeta(nvRes.meta, p, (nvRes.data || []).length));
+        setSoldiers(qnRes.data || []);
+      } else {
+        const nvRes = await nvPromise;
+        setList(nvRes.data || []);
+        setMeta(normalizeMeta(nvRes.meta, p, (nvRes.data || []).length));
+        setSoldiers([]);
+      }
     } catch (e: any) {
       notify(e.message, 'err');
     } finally {
@@ -56,7 +65,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
 
   useEffect(() => {
     load(page, search);
-  }, [page, search]);
+  }, [page, search, user.username]);
 
   const openDetail = async (sophieu: string) => {
     try {
@@ -106,7 +115,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
   return (
     <div className="space-y-4">
       <DataTable
-        title="Danh Sách Nhiệm Vụ Đột Xuất"
+        title={perm.isQuanNhan ? 'Nhiệm Vụ Cá Nhân Được Phân Công' : perm.isLopTruong ? `Nhiệm Vụ Đột Xuất — Đề Cử Quân Nhân ${user.tenDV || 'Lớp'}` : 'Danh Sách Nhiệm Vụ Đột Xuất'}
         loading={loading}
         onRefresh={() => load()}
         data={list}
@@ -119,9 +128,9 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
           onPageChange: (p) => setPage(p),
         }}
         primaryAction={
-          isDutyOrCmd
+          perm.canCreateTask
             ? {
-                label: 'Giao nhiệm vụ mới',
+                label: perm.isChiHuy ? 'Giao nhiệm vụ đột xuất' : 'Lập phiếu huy động',
                 onClick: () => {
                   setDssNote('');
                   setForm({
@@ -160,15 +169,17 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                   onClick={() => openDetail(r.sophieu)}
                   className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
                 >
-                  Điều hành lực lượng
+                  {perm.isQuanNhan ? 'Xem chi tiết' : perm.isLopTruong ? 'Đề cử quân nhân lớp' : 'Điều hành lực lượng'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openPrint(r.sophieu)}
-                  className="px-2.5 py-1 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 inline-flex items-center gap-1"
-                >
-                  <Printer className="w-3 h-3" /> In phiếu
-                </button>
+                {perm.canPrintTask && (
+                  <button
+                    type="button"
+                    onClick={() => openPrint(r.sophieu)}
+                    className="px-2.5 py-1 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 inline-flex items-center gap-1"
+                  >
+                    <Printer className="w-3 h-3" /> In phiếu
+                  </button>
+                )}
               </div>
             ),
           },
@@ -258,83 +269,89 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
         {detailModal && (
           <div className="space-y-4">
             {/* Các nút hành động cấp phiếu */}
-            <div className="flex items-center justify-between gap-2 flex-wrap p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <div className="flex items-center gap-2 flex-wrap">
-                {canSelectSoldiers && detailModal.phieu.trangthai !== 'Đã kết thúc' && (
-                  <div className="flex items-center gap-1.5">
-                    <select className={`${inputCls} !py-1.5 !text-xs`} value={addMemberMaqn} onChange={(e) => setAddMemberMaqn(e.target.value)}>
-                      <option value="">-- Chọn QN có mặt bổ sung --</option>
-                      {soldiers.map((s) => (
-                        <option key={s.maqn} value={s.maqn}>
-                          {s.hoten} ({s.tendv})
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!addMemberMaqn) return;
-                        try {
-                          if (detailModal.phieu.trangthai === 'Đã phân công') {
-                            await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/chon-quan-nhan`, { dsMaqn: [addMemberMaqn] });
-                          } else {
-                            await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/thay-doi-luc-luong`, { loaiThayDoi: 'BO_SUNG', maqn: addMemberMaqn });
-                          }
-                          notify('Đã bổ sung quân nhân tham gia nhiệm vụ.');
-                          openDetail(detailModal.phieu.sophieu);
-                          load();
-                        } catch (e: any) {
-                          notify(e.message, 'err');
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-100"
-                    >
-                      <UserPlus className="w-3.5 h-3.5" /> Bổ sung
-                    </button>
+            {((detailModal.phieu.trangthai === 'Đã phân công' && perm.canNominateClassSoldiers) ||
+              (detailModal.phieu.trangthai === 'Đang thực hiện' && perm.canModifyRunningTaskForce) ||
+              perm.canOperateTaskFieldActions) &&
+              detailModal.phieu.trangthai !== 'Đã kết thúc' && (
+                <div className="flex items-center justify-between gap-2 flex-wrap p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {((detailModal.phieu.trangthai === 'Đã phân công' && perm.canNominateClassSoldiers) ||
+                      (detailModal.phieu.trangthai === 'Đang thực hiện' && perm.canModifyRunningTaskForce)) && (
+                      <div className="flex items-center gap-1.5">
+                        <select className={`${inputCls} !py-1.5 !text-xs`} value={addMemberMaqn} onChange={(e) => setAddMemberMaqn(e.target.value)}>
+                          <option value="">-- Chọn QN có mặt bổ sung --</option>
+                          {soldiers.map((s) => (
+                            <option key={s.maqn} value={s.maqn}>
+                              {s.hoten} ({s.tendv})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!addMemberMaqn) return;
+                            try {
+                              if (detailModal.phieu.trangthai === 'Đã phân công') {
+                                await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/chon-quan-nhan`, { dsMaqn: [addMemberMaqn] });
+                              } else {
+                                await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/thay-doi-luc-luong`, { loaiThayDoi: 'BO_SUNG', maqn: addMemberMaqn });
+                              }
+                              notify('Đã bổ sung quân nhân tham gia nhiệm vụ.');
+                              openDetail(detailModal.phieu.sophieu);
+                              load();
+                            } catch (e: any) {
+                              notify(e.message, 'err');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-100"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" /> {perm.isLopTruong ? 'Đề cử' : 'Bổ sung'}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
 
-              <div className="flex items-center gap-2">
-                {isDutyOrCmd && detailModal.phieu.trangthai === 'Đã phân công' && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/xuat-phat`, {});
-                        notify('Đã kiểm đếm lực lượng và xuất phát.');
-                        openDetail(detailModal.phieu.sophieu);
-                        load();
-                      } catch (e: any) {
-                        notify(e.message, 'err');
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl"
-                  >
-                    <Play className="w-3.5 h-3.5" /> Kiểm đếm Xuất phát
-                  </button>
-                )}
+                  <div className="flex items-center gap-2">
+                    {perm.canOperateTaskFieldActions && detailModal.phieu.trangthai === 'Đã phân công' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/xuat-phat`, {});
+                            notify('Đã kiểm đếm lực lượng và xuất phát.');
+                            openDetail(detailModal.phieu.sophieu);
+                            load();
+                          } catch (e: any) {
+                            notify(e.message, 'err');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl"
+                      >
+                        <Play className="w-3.5 h-3.5" /> Kiểm đếm Xuất phát
+                      </button>
+                    )}
 
-                {isDutyOrCmd && detailModal.phieu.trangthai === 'Đang thực hiện' && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/ket-thuc`, {});
-                        notify('Đã xác nhận kết thúc nhiệm vụ đột xuất.');
-                        openDetail(detailModal.phieu.sophieu);
-                        load();
-                      } catch (e: any) {
-                        notify(e.message, 'err');
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Kết thúc nhiệm vụ
-                  </button>
-                )}
-              </div>
-            </div>
+                    {perm.canOperateTaskFieldActions && detailModal.phieu.trangthai === 'Đang thực hiện' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/ket-thuc`, {});
+                            notify('Đã xác nhận kết thúc nhiệm vụ đột xuất.');
+                            openDetail(detailModal.phieu.sophieu);
+                            load();
+                          } catch (e: any) {
+                            notify(e.message, 'err');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Kết thúc nhiệm vụ
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
             {/* Bảng danh sách quân nhân trong phiếu */}
             <table className="w-full text-xs border-collapse border border-slate-200">
@@ -347,7 +364,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                   <th className="p-2.5 text-left">Giờ về</th>
                   <th className="p-2.5 text-left">Tình trạng</th>
                   <th className="p-2.5 text-left">Ghi chú</th>
-                  <th className="p-2.5 text-left">Xử lý</th>
+                  {canProcessDetailRows && <th className="p-2.5 text-left">Xử lý</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -362,50 +379,52 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                       <StatusBadge value={c.tinhtrang} />
                     </td>
                     <td className="p-2.5">{c.ghichu || '—'}</td>
-                    <td className="p-2.5">
-                      <div className="flex gap-1.5">
-                        {isDutyOrCmd && c.tinhtrang === 'Đang thực hiện' && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/ghi-nhan-ve`, { maqn: c.maqn });
-                                notify(`Đã ghi nhận ${c.hoten} trở về.`);
-                                openDetail(detailModal.phieu.sophieu);
-                                load();
-                              } catch (e: any) {
-                                notify(e.message, 'err');
-                              }
-                            }}
-                            className="px-2 py-1 bg-emerald-50 text-emerald-800 font-semibold rounded-lg hover:bg-emerald-100"
-                          >
-                            Báo đã về
-                          </button>
-                        )}
-                        {isDutyOrCmd && (c.tinhtrang === 'Đã phân công' || c.tinhtrang === 'Đang thực hiện') && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/thay-doi-luc-luong`, {
-                                  loaiThayDoi: 'RUT',
-                                  maqn: c.maqn,
-                                  ghichu: 'Rút theo điều động trực ban',
-                                });
-                                notify(`Đã rút ${c.hoten} khỏi nhiệm vụ.`);
-                                openDetail(detailModal.phieu.sophieu);
-                                load();
-                              } catch (e: any) {
-                                notify(e.message, 'err');
-                              }
-                            }}
-                            className="px-2 py-1 bg-rose-50 text-rose-700 font-semibold rounded-lg hover:bg-rose-100"
-                          >
-                            Rút QN
-                          </button>
-                        )}
-                      </div>
-                    </td>
+                    {canProcessDetailRows && (
+                      <td className="p-2.5">
+                        <div className="flex gap-1.5">
+                          {perm.canOperateTaskFieldActions && c.tinhtrang === 'Đang thực hiện' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/ghi-nhan-ve`, { maqn: c.maqn });
+                                  notify(`Đã ghi nhận ${c.hoten} trở về.`);
+                                  openDetail(detailModal.phieu.sophieu);
+                                  load();
+                                } catch (e: any) {
+                                  notify(e.message, 'err');
+                                }
+                              }}
+                              className="px-2 py-1 bg-emerald-50 text-emerald-800 font-semibold rounded-lg hover:bg-emerald-100"
+                            >
+                              Báo đã về
+                            </button>
+                          )}
+                          {perm.canModifyRunningTaskForce && (c.tinhtrang === 'Đã phân công' || c.tinhtrang === 'Đang thực hiện') && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/thay-doi-luc-luong`, {
+                                    loaiThayDoi: 'RUT',
+                                    maqn: c.maqn,
+                                    ghichu: 'Rút theo điều động',
+                                  });
+                                  notify(`Đã rút ${c.hoten} khỏi nhiệm vụ.`);
+                                  openDetail(detailModal.phieu.sophieu);
+                                  load();
+                                } catch (e: any) {
+                                  notify(e.message, 'err');
+                                }
+                              }}
+                              className="px-2 py-1 bg-rose-50 text-rose-700 font-semibold rounded-lg hover:bg-rose-100"
+                            >
+                              Rút QN
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

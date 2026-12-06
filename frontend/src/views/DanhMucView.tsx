@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { QrCode, Edit2 } from 'lucide-react';
 import { api, UserInfo } from '../api/client';
+import { getPermissions } from '../auth/permissions';
 import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, getDisplayLabel, inputCls } from '../components/shared/FormModal';
 
@@ -45,10 +46,12 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
   const [theForm, setTheForm] = useState({ sothe: '', tinhtrang: 'Sẵn sàng' });
   const [tkForm, setTkForm] = useState({ username: '', password: '123456', hotenHienthi: '', vaitro: 'BP2_LOPTRUONG', maqn: '', madvPhamvi: 'DV01' });
 
-  const isCommand = user.vaiTro === 'ADMIN' || user.vaiTro === 'BP3_CHIHUY';
-  const canManageCard = isCommand || user.vaiTro === 'BP1_TRUCBAN';
+  const perm = getPermissions(user);
+  const isCommand = perm.canManageSoldiers;
+  const canManageCard = perm.canManageCards;
 
   const loadDonViOptions = async () => {
+    if (!perm.canFilterUnits && !perm.canManageSoldiers && !perm.canCreateAccount) return;
     try {
       const res = await api.get('/don-vi?pageSize=200');
       setDonViOptions(res.data || []);
@@ -64,67 +67,61 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
   };
 
   const loadDonVi = async (p = dvPage, s = dvSearch) => {
+    if (!perm.canViewUnitsTab) return;
     const res = await api.get(buildPagedUrl('/don-vi', p, s));
     setDonVi(res.data || []);
     setDvMeta(normalizeMeta(res.meta, p, (res.data || []).length));
   };
 
   const loadThe = async (p = thePage, s = theSearch) => {
+    if (!perm.canViewCardsTab) return;
     const res = await api.get(buildPagedUrl('/the-ra-ngoai', p, s));
     setTheList(res.data || []);
     setTheMeta(normalizeMeta(res.meta, p, (res.data || []).length));
   };
 
   const loadTaiKhoan = async (p = tkPage, s = tkSearch) => {
-    if (!isCommand) return;
+    if (!perm.canViewAccountsTab) return;
     const res = await api.get(buildPagedUrl('/tai-khoan', p, s));
     setTaiKhoan(res.data || []);
     setTkMeta(normalizeMeta(res.meta, p, (res.data || []).length));
   };
 
-  const loadAll = async () => {
-    setLoading(true);
-    try {
-      await Promise.all([loadDonViOptions(), loadQuanNhan(), loadDonVi(), loadThe(), loadTaiKhoan()]);
-    } catch (e: any) {
-      notify(e.message, 'err');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    setSubTab('quan-nhan');
     loadDonViOptions();
-  }, []);
+  }, [user.username]);
 
   useEffect(() => {
     setLoading(true);
     loadQuanNhan(qnPage, qnSearch, filterDv)
       .catch((e: any) => notify(e.message, 'err'))
       .finally(() => setLoading(false));
-  }, [qnPage, qnSearch, filterDv]);
+  }, [qnPage, qnSearch, filterDv, user.username]);
 
   useEffect(() => {
+    if (!perm.canViewUnitsTab) return;
     setLoading(true);
     loadDonVi(dvPage, dvSearch)
       .catch((e: any) => notify(e.message, 'err'))
       .finally(() => setLoading(false));
-  }, [dvPage, dvSearch]);
+  }, [dvPage, dvSearch, user.username]);
 
   useEffect(() => {
+    if (!perm.canViewCardsTab) return;
     setLoading(true);
     loadThe(thePage, theSearch)
       .catch((e: any) => notify(e.message, 'err'))
       .finally(() => setLoading(false));
-  }, [thePage, theSearch]);
+  }, [thePage, theSearch, user.username]);
 
   useEffect(() => {
-    if (!isCommand) return;
+    if (!perm.canViewAccountsTab) return;
     setLoading(true);
     loadTaiKhoan(tkPage, tkSearch)
       .catch((e: any) => notify(e.message, 'err'))
       .finally(() => setLoading(false));
-  }, [tkPage, tkSearch]);
+  }, [tkPage, tkSearch, user.username]);
 
   const submitQuanNhan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,32 +186,36 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
     }
   };
 
+  const visibleTabs = [
+    { id: 'quan-nhan', label: perm.isQuanNhan ? 'Hồ sơ Cá nhân' : perm.isLopTruong ? `Quân nhân ${user.tenDV || 'Lớp'}` : 'Hồ sơ Quân nhân' },
+    ...(perm.canViewUnitsTab ? [{ id: 'don-vi', label: 'Đơn vị / Lớp' }] : []),
+    ...(perm.canViewCardsTab ? [{ id: 'the', label: 'Thẻ ra ngoài' }] : []),
+    ...(perm.canViewAccountsTab ? [{ id: 'tai-khoan', label: 'Tài khoản & Phân quyền' }] : []),
+  ];
+
   return (
     <div className="space-y-4">
       {/* Sub-navigation */}
-      <div className="flex items-center gap-2 flex-wrap">
-        {[
-          { id: 'quan-nhan', label: 'Hồ sơ Quân nhân' },
-          { id: 'don-vi', label: 'Đơn vị / Lớp' },
-          { id: 'the', label: 'Thẻ ra ngoài' },
-          ...(isCommand ? [{ id: 'tai-khoan', label: 'Tài khoản & Phân quyền' }] : []),
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSubTab(t.id as any)}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
-              subTab === t.id ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {visibleTabs.length > 1 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {visibleTabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id as any)}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                subTab === t.id ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {subTab === 'quan-nhan' && (
         <DataTable
-          title="Danh Sách Hồ Sơ Quân Nhân Đại Đội 159"
+          title={perm.isQuanNhan ? 'Thông Tin Hồ Sơ Cá Nhân' : perm.isLopTruong ? `Danh Sách Quân Nhân — ${user.tenDV || 'Lớp'}` : 'Danh Sách Hồ Sơ Quân Nhân Đại Đội 159'}
           loading={loading}
           onRefresh={() => loadQuanNhan()}
           data={quanNhan}
@@ -227,7 +228,7 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
             onPageChange: (p) => setQnPage(p),
           }}
           primaryAction={
-            isCommand
+            perm.canManageSoldiers
               ? {
                   label: 'Thêm mới quân nhân',
                   onClick: () => {
@@ -249,7 +250,7 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
               : undefined
           }
           filterSlot={
-            user.vaiTro !== 'BP2_LOPTRUONG' && (
+            perm.canFilterUnits && (
               <select
                 className={`${inputCls} !w-auto !py-1.5`}
                 value={filterDv}
@@ -432,7 +433,7 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
         />
       )}
 
-      {subTab === 'tai-khoan' && isCommand && (
+      {subTab === 'tai-khoan' && perm.canViewAccountsTab && (
         <DataTable
           title="Danh Sách Tài Khoản & Phân Quyền"
           loading={loading}
@@ -447,7 +448,7 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
             onPageChange: (p) => setTkPage(p),
           }}
           primaryAction={
-            user.vaiTro === 'ADMIN'
+            perm.canCreateAccount
               ? {
                   label: 'Thêm mới tài khoản',
                   onClick: () => setTkModal(true),
