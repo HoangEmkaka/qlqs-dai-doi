@@ -8,6 +8,8 @@ public record ApiResponse<T>(
     string? ErrorCode = null
 );
 
+public record PaginationMeta(int Page, int PageSize, int Total, int TotalPages);
+
 public class AppException : Exception
 {
     public int StatusCode { get; }

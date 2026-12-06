@@ -145,17 +145,24 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     }
 
     [HttpGet("bao-cao-ngay")]
-    public async Task<IActionResult> GetDanhSachBaoCaoNgay()
+    public async Task<IActionResult> GetDanhSachBaoCaoNgay([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync(@"
-            SELECT b.*, tb.hoten AS hotenTrucBan, ch.hoten AS hotenTrucChiHuy,
-                   (SELECT COUNT(*) FROM dbo.CT_BAOCAO_NGAY_DONVI c WHERE c.mabc = b.mabc AND c.loptruong_xacnhan = 1) AS soDonViDaKy,
-                   (SELECT COUNT(*) FROM dbo.CT_BAOCAO_NGAY_DONVI c WHERE c.mabc = b.mabc) AS tongDonVi
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.BAOCAO_QUANSO_NGAY b
             INNER JOIN dbo.QUANNHAN tb ON tb.maqn = b.maqn_trucban
             LEFT JOIN dbo.QUANNHAN ch ON ch.maqn = b.maqn_trucchihuy
-            ORDER BY b.ngay_bc DESC, b.moc_bc DESC, b.phien_ban DESC");
-        return OkResult(list);
+            WHERE (@search IS NULL OR @search = '' OR b.moc_bc LIKE N'%' + @search + N'%' OR tb.hoten LIKE N'%' + @search + N'%' OR b.trangthai_bc LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT b.*, tb.hoten AS hotenTrucBan, ch.hoten AS hotenTrucChiHuy,
+                      (SELECT COUNT(*) FROM dbo.CT_BAOCAO_NGAY_DONVI c WHERE c.mabc = b.mabc AND c.loptruong_xacnhan = 1) AS soDonViDaKy,
+                      (SELECT COUNT(*) FROM dbo.CT_BAOCAO_NGAY_DONVI c WHERE c.mabc = b.mabc) AS tongDonVi
+               {fromWhere}",
+            "b.ngay_bc DESC, b.moc_bc DESC, b.phien_ban DESC",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpGet("bao-cao-ngay/{mabc}")]
@@ -356,16 +363,23 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     }
 
     [HttpGet("giao-ca")]
-    public async Task<IActionResult> GetDanhSachGiaoCa()
+    public async Task<IActionResult> GetDanhSachGiaoCa([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync(@"
-            SELECT g.*, tg.hoten AS hotenGiao, tn.hoten AS hotenNhan,
-                   (SELECT COUNT(*) FROM dbo.VIEC_TON_GIAOCA v WHERE v.magc = g.magc AND v.trangthai_xuly = N'CHUA_XU_LY') AS soViecTonChuaXong
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.GIAOCA g
             INNER JOIN dbo.QUANNHAN tg ON tg.maqn = g.matbgiao
             LEFT JOIN dbo.QUANNHAN tn ON tn.maqn = g.matbnhan
-            ORDER BY g.ngaygiao DESC, g.magc DESC");
-        return OkResult(list);
+            WHERE (@search IS NULL OR @search = '' OR tg.hoten LIKE N'%' + @search + N'%' OR tn.hoten LIKE N'%' + @search + N'%' OR g.nhanxet LIKE N'%' + @search + N'%' OR g.hoatdong LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT g.*, tg.hoten AS hotenGiao, tn.hoten AS hotenNhan,
+                      (SELECT COUNT(*) FROM dbo.VIEC_TON_GIAOCA v WHERE v.magc = g.magc AND v.trangthai_xuly = N'CHUA_XU_LY') AS soViecTonChuaXong
+               {fromWhere}",
+            "g.ngaygiao DESC, g.magc DESC",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpGet("giao-ca/{magc}/mb05")]
@@ -509,16 +523,23 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     // Bao gồm: 03.07.01, 03.07.02, 01.07.03, 03.07.04
     // ========================================================================
     [HttpGet("bien-dong")]
-    public async Task<IActionResult> GetBienDong()
+    public async Task<IActionResult> GetBienDong([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync(@"
-            SELECT b.*, q.hoten, q.capbac, dc.tendv AS tenDonViCu, dm.tendv AS tenDonViMoi
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.BIENDONG b
             INNER JOIN dbo.QUANNHAN q ON q.maqn = b.maqn
             LEFT JOIN dbo.DONVI dc ON dc.madv = b.madvcu
             LEFT JOIN dbo.DONVI dm ON dm.madv = b.madvmoi
-            ORDER BY b.ngayhieuluc DESC, b.mabd DESC");
-        return OkResult(list);
+            WHERE (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR b.loaibd LIKE N'%' + @search + N'%' OR b.soqd LIKE N'%' + @search + N'%' OR dc.tendv LIKE N'%' + @search + N'%' OR dm.tendv LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT b.*, q.hoten, q.capbac, dc.tendv AS tenDonViCu, dm.tendv AS tenDonViMoi
+               {fromWhere}",
+            "b.ngayhieuluc DESC, b.mabd DESC",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpPost("bien-dong")]
@@ -680,10 +701,20 @@ public class BaoCaoVaGiaoCaController : BaseApiController
     }
 
     [HttpGet("bao-cao-thang")]
-    public async Task<IActionResult> GetDanhSachBaoCaoThang()
+    public async Task<IActionResult> GetDanhSachBaoCaoThang([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync("SELECT mabc_thang, sohieu_bc, tu_ngay, den_ngay, nguoi_lap, chihuy_duyet, trangthai, lydo_dieu_chinh, ngay_lap, tg_duyet, integrity_hash FROM dbo.BAOCAO_THANG_SNAPSHOT ORDER BY ngay_lap DESC");
-        return OkResult(list);
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
+            FROM dbo.BAOCAO_THANG_SNAPSHOT
+            WHERE (@search IS NULL OR @search = '' OR sohieu_bc LIKE N'%' + @search + N'%' OR nguoi_lap LIKE N'%' + @search + N'%' OR trangthai LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT mabc_thang, sohieu_bc, tu_ngay, den_ngay, nguoi_lap, chihuy_duyet, trangthai, lydo_dieu_chinh, ngay_lap, tg_duyet, integrity_hash
+               {fromWhere}",
+            "ngay_lap DESC",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpGet("bao-cao-thang/{mabcThang}")]

@@ -17,6 +17,7 @@ import {
   Menu,
 } from 'lucide-react';
 import { api, authStorage, offlineStorage, UserInfo } from './api/client';
+import { ROLE_LABELS } from './components/shared/FormModal';
 import { LoginView, DashboardView } from './views/LoginAndDashboardView';
 import { DanhMucView } from './views/DanhMucView';
 import { SoDangKyView } from './views/SoDangKyView';
@@ -25,16 +26,16 @@ import { BaoCaoGiaoCaThangView } from './views/BaoCaoGiaoCaThangView';
 import { NangCaoView } from './views/NangCaoView';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Tổng quan Quân số', code: 'LIVE', icon: LayoutDashboard },
-  { id: 'danh-muc', label: 'Hồ sơ & Danh mục', code: 'K01–K03', icon: Users },
-  { id: 'so-dang-ky', label: 'Sổ Đăng ký Vắng mặt', code: 'MB01–03', icon: BookOpenCheck },
-  { id: 'nhiem-vu', label: 'Nhiệm vụ Đột xuất', code: 'MB06', icon: Siren },
-  { id: 'mb04', label: 'Báo cáo Quân số Ngày', code: 'MB04', icon: ClipboardCheck },
-  { id: 'mb05', label: 'Giao ca Trực ban', code: 'MB05', icon: ArrowLeftRight },
-  { id: 'qt07', label: 'Biến động & BC Tháng', code: 'MB07–08', icon: FileSpreadsheet },
-  { id: 'dss', label: 'Kế hoạch & DSS', code: 'MỤC 4.7', icon: Target },
-  { id: 'isr-auto', label: 'ISR & Tự động hóa', code: '4.6 & 4.8', icon: Radar },
-  { id: 'security', label: 'An toàn & Riêng tư', code: '4.4–4.11', icon: ShieldAlert },
+  { id: 'dashboard', label: 'Tổng quan Quân số', icon: LayoutDashboard },
+  { id: 'danh-muc', label: 'Hồ sơ & Danh mục', icon: Users },
+  { id: 'so-dang-ky', label: 'Sổ Đăng ký Vắng mặt', icon: BookOpenCheck },
+  { id: 'nhiem-vu', label: 'Nhiệm vụ Đột xuất', icon: Siren },
+  { id: 'mb04', label: 'Báo cáo Quân số Ngày', icon: ClipboardCheck },
+  { id: 'mb05', label: 'Giao ca Trực ban', icon: ArrowLeftRight },
+  { id: 'qt07', label: 'Biến động & BC Tháng', icon: FileSpreadsheet },
+  { id: 'dss', label: 'Kế hoạch & Hỗ trợ QĐ', icon: Target },
+  { id: 'isr-auto', label: 'Giám sát & Tự động hóa', icon: Radar },
+  { id: 'security', label: 'An toàn & Riêng tư', icon: ShieldAlert },
 ];
 
 export function App() {
@@ -73,7 +74,7 @@ export function App() {
       offlineStorage.clearQueue();
       const conflicts = (res.data || []).filter((x: any) => x.status === 'XUNG_DOT');
       if (conflicts.length > 0) {
-        notify(`Đã đồng bộ xong, phát hiện ${conflicts.length} xung đột cần kiểm tra tại mục 4.10!`, 'err');
+        notify(`Đã đồng bộ xong, phát hiện ${conflicts.length} xung đột cần kiểm tra tại mục An toàn & Riêng tư!`, 'err');
       } else {
         notify(res.message || 'Đồng bộ hàng đợi Offline thành công!');
       }
@@ -151,9 +152,6 @@ export function App() {
                   <Icon className="w-4 h-4 shrink-0" />
                   {item.label}
                 </span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded ${active ? 'bg-emerald-800 text-emerald-100' : 'bg-slate-800 text-slate-400'}`}>
-                  {item.code}
-                </span>
               </button>
             );
           })}
@@ -161,8 +159,8 @@ export function App() {
 
         <div className="p-4 border-t border-slate-800 bg-slate-950/60 text-xs">
           <p className="font-bold text-white truncate">{user.hoTen}</p>
-          <p className="text-emerald-400 font-mono text-[11px] mt-0.5">
-            {user.vaiTro} {user.tenDV ? `· ${user.tenDV}` : ''}
+          <p className="text-emerald-400 text-[11px] mt-0.5">
+            {ROLE_LABELS[user.vaiTro] || user.vaiTro} {user.tenDV ? `· ${user.tenDV}` : ''}
           </p>
           <button
             type="button"
@@ -211,7 +209,7 @@ export function App() {
             <button
               type="button"
               onClick={() => offlineStorage.setSimulatedOffline(!simOffline)}
-              title="Bật/tắt giả lập mất kết nối mạng để kiểm thử hàng đợi Offline (Mục 4.10)"
+              title="Bật/tắt giả lập mất kết nối mạng để kiểm thử hàng đợi ngoại tuyến"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
                 simOffline
                   ? 'bg-rose-50 border-rose-300 text-rose-700'
@@ -219,7 +217,7 @@ export function App() {
               }`}
             >
               {simOffline ? <WifiOff className="w-3.5 h-3.5" /> : <Wifi className="w-3.5 h-3.5" />}
-              {simOffline ? 'Đang Giả lập Offline' : 'Online · Local SQL'}
+              {simOffline ? 'Đang Giả lập Offline' : 'Trực tuyến'}
             </button>
           </div>
         </header>

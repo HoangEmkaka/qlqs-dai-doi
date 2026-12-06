@@ -82,12 +82,17 @@
         {
           "name": "01.4 Trực ban xem danh sách Quân nhân (Kiểm tra che mờ SĐT 0912***016)",
           "event": [{ "listen": "test", "script": { "exec": ["pm.test('SĐT được che mờ đối với Trực ban', function () { const qn16 = pm.response.json().data.find(x => x.maqn === 'QN16'); pm.expect(qn16.sdt).to.include('***'); });"], "type": "text/javascript" } }],
-          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/quan-nhan" }
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenTrucBan}}" }], "url": "{{baseUrl}}/api/quan-nhan?pageSize=100" }
         },
         {
           "name": "01.5 Chỉ huy xem danh sách Quân nhân (Giải mã đầy đủ SĐT)",
           "event": [{ "listen": "test", "script": { "exec": ["pm.test('Chỉ huy thấy SĐT giải mã', function () { const qn16 = pm.response.json().data.find(x => x.maqn === 'QN16'); pm.expect(qn16.sdt).to.eql('0912000016'); });"], "type": "text/javascript" } }],
-          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/quan-nhan" }
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/quan-nhan?pageSize=100" }
+        },
+        {
+          "name": "01.6 Phân trang mặc định Backend (10 dòng/trang)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Trả 10 dòng và metadata phân trang', function () { const j = pm.response.json(); pm.expect(j.data.length).to.eql(10); pm.expect(j.meta.page).to.eql(1); pm.expect(j.meta.pageSize).to.eql(10); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenChiHuy}}" }], "url": "{{baseUrl}}/api/quan-nhan?page=1&pageSize=10" }
         }
       ]
     },

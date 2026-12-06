@@ -102,8 +102,8 @@ async function main() {
 
     // 2. Danh mục & Quyền riêng tư (Mục 4.11)
     await runTest('T04. Mục 4.11 - Che mờ số điện thoại với Trực ban, giải mã đầy đủ với Chỉ huy', async () => {
-      const tbRes = await req('GET', '/api/quan-nhan', tokTrucBan);
-      const chRes = await req('GET', '/api/quan-nhan', tokChiHuy);
+      const tbRes = await req('GET', '/api/quan-nhan?pageSize=100', tokTrucBan);
+      const chRes = await req('GET', '/api/quan-nhan?pageSize=100', tokChiHuy);
       const sdtTb = tbRes.json.data.find((x) => x.maqn === 'QN16').sdt;
       const sdtCh = chRes.json.data.find((x) => x.maqn === 'QN16').sdt;
       assert(sdtTb.includes('***'), `Trực ban vẫn thấy SĐT rõ: ${sdtTb}`);
@@ -112,7 +112,7 @@ async function main() {
     });
 
     await runTest('T05. ABAC Row-Level Scope - Lớp trưởng CNTT 1 chỉ thấy quân nhân lớp DV01', async () => {
-      const ltRes = await req('GET', '/api/quan-nhan', tokLopTruong1);
+      const ltRes = await req('GET', '/api/quan-nhan?pageSize=100', tokLopTruong1);
       assert(ltRes.json.data.every((x) => x.madv === 'DV01'), 'Lọt dữ liệu lớp khác!');
       return `Lọc đúng ${ltRes.json.data.length} quân nhân thuộc DV01`;
     });
@@ -406,9 +406,33 @@ async function main() {
       return `HashChain=${aud.json.data.verification.totalRecords} logs OK | Benchmark p50=${bench.json.data.p50Ms}ms, ${bench.json.data.throughputReqPerSec} req/s`;
     });
 
+    // Kiểm tra Phân trang Backend (10 dòng/trang) trên các bảng chính
+    await runTest('T25. Kiểm thử Phân trang Backend (10 dòng/trang) & tìm kiếm server-side', async () => {
+      const p1 = await req('GET', '/api/quan-nhan?page=1', tokChiHuy);
+      const p2 = await req('GET', '/api/quan-nhan?page=2', tokChiHuy);
+      assert(p1.status === 200 && p2.status === 200, 'Pagination HTTP failed');
+      assert(p1.json.data.length === 10, `Page 1 expected 10 rows, got ${p1.json.data.length}`);
+      assert(p1.json.meta?.page === 1 && p1.json.meta?.pageSize === 10 && p1.json.meta?.total >= 19, `Invalid meta P1: ${JSON.stringify(p1.json.meta)}`);
+      assert(p2.json.data.length >= 9 && p2.json.meta?.page === 2, `Invalid page 2: ${p2.json.data.length}`);
+      const overlap = p1.json.data.some((a) => p2.json.data.some((b) => b.maqn === a.maqn));
+      assert(!overlap, 'Trang 1 và Trang 2 bị trùng dữ liệu!');
+
+      const rnP1 = await req('GET', '/api/ra-ngoai?page=1', tokChiHuy);
+      const rnP2 = await req('GET', '/api/ra-ngoai?page=2', tokChiHuy);
+      assert(rnP1.json.data.length === 10 && rnP2.json.data.length >= 1, `Ra ngoài paging failed: ${rnP1.json.data.length}/${rnP2.json.data.length}`);
+
+      const stoP1 = await req('GET', '/api/kiem-soat/dung-luong-csdl?page=1', tokChiHuy);
+      const stoP2 = await req('GET', '/api/kiem-soat/dung-luong-csdl?page=2', tokChiHuy);
+      assert(stoP1.json.data.chiTietTheoBang.length === 10 && stoP2.json.data.chiTietTheoBang.length === 3, 'Storage table paging expected 10 + 3');
+
+      const audP1 = await req('GET', '/api/kiem-soat/audit-logs?page=1', tokChiHuy);
+      assert(audP1.json.data.logs.length <= 10 && audP1.json.meta?.pageSize === 10, 'Audit log paging failed');
+      return `Quân nhân (${p1.json.data.length}+${p2.json.data.length}/${p1.json.meta.total}), Ra ngoài (${rnP1.json.data.length}+${rnP2.json.data.length}), Storage (10+3)`;
+    });
+
     // Kiểm tra System Logs xem có bất kỳ lỗi CRITICAL hay SQL_ERR ngoài ý muốn nào không!
     await runTest('T24. Kiểm tra System Error Logs — Đảm bảo 0 lỗi CRITICAL / INTERNAL_ERROR / SQL_ERR', async () => {
-      const sysLogs = await req('GET', '/api/kiem-soat/system-logs', tokChiHuy);
+      const sysLogs = await req('GET', '/api/kiem-soat/system-logs?pageSize=200', tokChiHuy);
       const unexpected = sysLogs.json.data.filter((l) => l.level === 'CRITICAL' || l.level === 'SQL_ERR');
       assert(unexpected.length === 0, `Phát hiện lỗi hệ thống trong log: ${JSON.stringify(unexpected)}`);
       return `0 lỗi CRITICAL/SQL_ERR trên tổng ${sysLogs.json.data.length} bản ghi log kiểm soát`;

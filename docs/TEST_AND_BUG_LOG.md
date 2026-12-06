@@ -22,11 +22,11 @@
 
 ---
 
-## 2. Kết quả chạy kiểm thử tự động toàn diện (24/24 Kịch bản E2E trên SQL Server thực tế)
+## 2. Kết quả chạy kiểm thử tự động toàn diện (25/25 Kịch bản E2E + 11/11 Deep Validation + 49/49 Postman)
 
-- **Lệnh kiểm thử**: `node postman/run_api_tests.mjs`
+- **Lệnh kiểm thử**: `node postman/run_api_tests.mjs`, `node postman/deep_validation.mjs`, `node postman/run_postman_collection.mjs`
 - **Bộ sưu tập Postman**: `postman/QLQS_DaiDoi_C159.postman_collection.json` + `postman/QLQS_Local.postman_environment.json`
-- **Kết quả**: **24/24 PASS (100%)**, **0 lỗi `CRITICAL` / `INTERNAL_ERROR` / `SQL_ERR`** trong file log `backend/logs/`.
+- **Kết quả**: **25/25 E2E PASS**, **11/11 Deep Validation PASS**, **49/49 Postman Requests PASS**, **0 lỗi `CRITICAL` / `INTERNAL_ERROR` / `SQL_ERR`** trong file log `backend/logs/`.
   - Kiểm chứng khớp 100% số liệu `BT3` (`MB01`: 5 dòng; `MB04` 22h 24/10/2026: `QS=19, CM=15, Vắng=4`; `MB07` tháng 10/2026: `Đầu kỳ=18, Cuối kỳ=18`).
   - Kiểm chứng chặn phân quyền RBAC/ABAC (`401`, `403`), chặn 2 lượt vắng đồng thời (`409`), chặn cấp trùng thẻ (`409`), chặn đóng nhiệm vụ khi chưa về đủ (`409`), chặn ghi đè Snapshot MB04 không lý do (`409`), chặn điều chuyển đi khi còn giữ thẻ (`409`).
   - Kiểm chứng mã hóa vật lý `AES-256-GCM`, che mờ SĐT/bệnh án theo vai trò, chuỗi băm `SHA-256` Hash-Chain, đồng bộ Offline Idempotent & bắt xung đột thẻ, chịu tải 40 luồng đồng thời (`p50 ~ 10.26ms`, throughput `> 2000 req/s`).

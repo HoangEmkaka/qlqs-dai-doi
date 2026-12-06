@@ -1,17 +1,36 @@
 import React, { useEffect, useState } from 'react';
 import { QrCode, Edit2 } from 'lucide-react';
 import { api, UserInfo } from '../api/client';
-import { DataTable } from '../components/shared/DataTable';
-import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
+import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
+import { FormModal, FormField, StatusBadge, getDisplayLabel, inputCls } from '../components/shared/FormModal';
+
+const EMPTY_META: PagedMeta = { page: 1, pageSize: 10, total: 0, totalPages: 1 };
 
 export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: string, t?: 'ok' | 'err') => void }) {
   const [subTab, setSubTab] = useState<'quan-nhan' | 'don-vi' | 'the' | 'tai-khoan'>('quan-nhan');
   const [loading, setLoading] = useState(false);
 
   const [quanNhan, setQuanNhan] = useState<any[]>([]);
+  const [qnPage, setQnPage] = useState(1);
+  const [qnSearch, setQnSearch] = useState('');
+  const [qnMeta, setQnMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [donVi, setDonVi] = useState<any[]>([]);
+  const [dvPage, setDvPage] = useState(1);
+  const [dvSearch, setDvSearch] = useState('');
+  const [dvMeta, setDvMeta] = useState<PagedMeta>(EMPTY_META);
+  const [donViOptions, setDonViOptions] = useState<any[]>([]);
+
   const [theList, setTheList] = useState<any[]>([]);
+  const [thePage, setThePage] = useState(1);
+  const [theSearch, setTheSearch] = useState('');
+  const [theMeta, setTheMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [taiKhoan, setTaiKhoan] = useState<any[]>([]);
+  const [tkPage, setTkPage] = useState(1);
+  const [tkSearch, setTkSearch] = useState('');
+  const [tkMeta, setTkMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [filterDv, setFilterDv] = useState('');
 
   // Modal states
@@ -29,21 +48,44 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
   const isCommand = user.vaiTro === 'ADMIN' || user.vaiTro === 'BP3_CHIHUY';
   const canManageCard = isCommand || user.vaiTro === 'BP1_TRUCBAN';
 
+  const loadDonViOptions = async () => {
+    try {
+      const res = await api.get('/don-vi?pageSize=200');
+      setDonViOptions(res.data || []);
+    } catch {
+      // Ignored here; main fetch surfaces API errors
+    }
+  };
+
+  const loadQuanNhan = async (p = qnPage, s = qnSearch, dv = filterDv) => {
+    const res = await api.get(buildPagedUrl('/quan-nhan', p, s, { madv: dv || undefined }));
+    setQuanNhan(res.data || []);
+    setQnMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
+  const loadDonVi = async (p = dvPage, s = dvSearch) => {
+    const res = await api.get(buildPagedUrl('/don-vi', p, s));
+    setDonVi(res.data || []);
+    setDvMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
+  const loadThe = async (p = thePage, s = theSearch) => {
+    const res = await api.get(buildPagedUrl('/the-ra-ngoai', p, s));
+    setTheList(res.data || []);
+    setTheMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
+  const loadTaiKhoan = async (p = tkPage, s = tkSearch) => {
+    if (!isCommand) return;
+    const res = await api.get(buildPagedUrl('/tai-khoan', p, s));
+    setTaiKhoan(res.data || []);
+    setTkMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [dvRes, qnRes, theRes] = await Promise.all([
-        api.get('/don-vi'),
-        api.get(`/quan-nhan${filterDv ? `?madv=${filterDv}` : ''}`),
-        api.get('/the-ra-ngoai'),
-      ]);
-      setDonVi(dvRes.data || []);
-      setQuanNhan(qnRes.data || []);
-      setTheList(theRes.data || []);
-      if (isCommand) {
-        const tkRes = await api.get('/tai-khoan');
-        setTaiKhoan(tkRes.data || []);
-      }
+      await Promise.all([loadDonViOptions(), loadQuanNhan(), loadDonVi(), loadThe(), loadTaiKhoan()]);
     } catch (e: any) {
       notify(e.message, 'err');
     } finally {
@@ -52,8 +94,37 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
   };
 
   useEffect(() => {
-    loadAll();
-  }, [filterDv]);
+    loadDonViOptions();
+  }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    loadQuanNhan(qnPage, qnSearch, filterDv)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [qnPage, qnSearch, filterDv]);
+
+  useEffect(() => {
+    setLoading(true);
+    loadDonVi(dvPage, dvSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [dvPage, dvSearch]);
+
+  useEffect(() => {
+    setLoading(true);
+    loadThe(thePage, theSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [thePage, theSearch]);
+
+  useEffect(() => {
+    if (!isCommand) return;
+    setLoading(true);
+    loadTaiKhoan(tkPage, tkSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [tkPage, tkSearch]);
 
   const submitQuanNhan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,11 +133,11 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
         await api.put(`/quan-nhan/${qnModal.edit.maqn}`, qnForm);
         notify('Đã cập nhật hồ sơ quân nhân.');
       } else {
-        await api.post('/quan-nhan', qnForm);
-        notify('Đã thêm mới hồ sơ quân nhân (tự động mã hóa AES-256-GCM thông tin cá nhân).');
+        await api.post('/quan-nhan', { ...qnForm, maqn: '' });
+        notify('Đã thêm mới hồ sơ quân nhân.');
       }
       setQnModal({ open: false });
-      loadAll();
+      await loadQuanNhan();
     } catch (err: any) {
       notify(err.message, 'err');
     }
@@ -79,11 +150,11 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
         await api.put(`/don-vi/${dvModal.edit.madv}`, dvForm);
         notify('Đã cập nhật đơn vị.');
       } else {
-        await api.post('/don-vi', dvForm);
+        await api.post('/don-vi', { tendv: dvForm.tendv, loaidv: dvForm.loaidv });
         notify('Đã thêm đơn vị mới.');
       }
       setDvModal({ open: false });
-      loadAll();
+      await Promise.all([loadDonVi(), loadDonViOptions()]);
     } catch (err: any) {
       notify(err.message, 'err');
     }
@@ -97,10 +168,10 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
         notify('Đã cập nhật tình trạng thẻ.');
       } else {
         await api.post('/the-ra-ngoai', theForm);
-        notify('Đã thêm thẻ ra ngoài mới kèm mã QR.');
+        notify('Đã thêm thẻ ra ngoài mới.');
       }
       setTheModal({ open: false });
-      loadAll();
+      await loadThe();
     } catch (err: any) {
       notify(err.message, 'err');
     }
@@ -110,9 +181,9 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
     e.preventDefault();
     try {
       await api.post('/tai-khoan', tkForm);
-      notify('Đã tạo tài khoản phân quyền mới.');
+      notify('Đã tạo tài khoản người dùng mới.');
       setTkModal(false);
-      loadAll();
+      await loadTaiKhoan();
     } catch (err: any) {
       notify(err.message, 'err');
     }
@@ -123,10 +194,10 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
       {/* Sub-navigation */}
       <div className="flex items-center gap-2 flex-wrap">
         {[
-          { id: 'quan-nhan', label: 'Hồ sơ Quân nhân (K03)' },
-          { id: 'don-vi', label: 'Đơn vị / Lớp (K02)' },
-          { id: 'the', label: 'Thẻ ra ngoài QR (K01)' },
-          ...(isCommand ? [{ id: 'tai-khoan', label: 'Tài khoản & Phân quyền (RBAC)' }] : []),
+          { id: 'quan-nhan', label: 'Hồ sơ Quân nhân' },
+          { id: 'don-vi', label: 'Đơn vị / Lớp' },
+          { id: 'the', label: 'Thẻ ra ngoài' },
+          ...(isCommand ? [{ id: 'tai-khoan', label: 'Tài khoản & Phân quyền' }] : []),
         ].map((t) => (
           <button
             key={t.id}
@@ -143,18 +214,36 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
 
       {subTab === 'quan-nhan' && (
         <DataTable
-          badgeCode="K03 · QUANNHAN"
           title="Danh Sách Hồ Sơ Quân Nhân Đại Đội 159"
-          subtitle="Số điện thoại và quê quán được mã hóa AES-256-GCM trong CSDL và che mờ tự động theo vai trò người xem (Mục 4.11)"
+          subtitle="Thông tin cá nhân nhạy cảm được bảo mật và phân quyền hiển thị theo vai trò người sử dụng"
           loading={loading}
-          onRefresh={loadAll}
+          onRefresh={() => loadQuanNhan()}
           data={quanNhan}
+          onSearchChange={(q) => {
+            setQnSearch(q);
+            setQnPage(1);
+          }}
+          serverPagination={{
+            ...qnMeta,
+            onPageChange: (p) => setQnPage(p),
+          }}
           primaryAction={
             isCommand
               ? {
                   label: 'Thêm mới quân nhân',
                   onClick: () => {
-                    setQnForm({ maqn: '', madv: 'DV01', hoten: '', capbac: 'Trung sĩ', doituong: 'HV', chucvu: 'Học viên', ngaysinh: '2005-05-15', quequan: '', sdt: '', trangthai: 'Đang quản lý' });
+                    setQnForm({
+                      maqn: '',
+                      madv: donViOptions[0]?.madv || 'DV01',
+                      hoten: '',
+                      capbac: 'Trung sĩ',
+                      doituong: 'HV',
+                      chucvu: 'Học viên',
+                      ngaysinh: '2005-05-15',
+                      quequan: '',
+                      sdt: '',
+                      trangthai: 'Đang quản lý',
+                    });
                     setQnModal({ open: true });
                   },
                 }
@@ -162,9 +251,16 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
           }
           filterSlot={
             user.vaiTro !== 'BP2_LOPTRUONG' && (
-              <select className={`${inputCls} !w-auto !py-1.5`} value={filterDv} onChange={(e) => setFilterDv(e.target.value)}>
+              <select
+                className={`${inputCls} !w-auto !py-1.5`}
+                value={filterDv}
+                onChange={(e) => {
+                  setFilterDv(e.target.value);
+                  setQnPage(1);
+                }}
+              >
                 <option value="">Tất cả đơn vị</option>
-                {donVi.map((d) => (
+                {donViOptions.map((d) => (
                   <option key={d.madv} value={d.madv}>
                     {d.tendv}
                   </option>
@@ -173,10 +269,10 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
             )
           }
           columns={[
-            { key: 'maqn', header: 'Mã QN', className: 'font-mono font-bold text-xs' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'hoten', header: 'Họ và tên', className: 'font-semibold' },
             { key: 'capbac', header: 'Cấp bậc' },
-            { key: 'doituong', header: 'Đối tượng', className: 'text-center font-semibold' },
+            { key: 'doituong', header: 'Đối tượng', render: (r) => getDisplayLabel(r.doituong) },
             { key: 'tendv', header: 'Đơn vị / Lớp' },
             { key: 'chucvu', header: 'Chức vụ' },
             { key: 'ngaysinh', header: 'Ngày sinh' },
@@ -221,11 +317,18 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
 
       {subTab === 'don-vi' && (
         <DataTable
-          badgeCode="K02 · DONVI"
           title="Danh Mục Đơn Vị & Các Lớp Trực Thuộc"
           loading={loading}
-          onRefresh={loadAll}
+          onRefresh={() => loadDonVi()}
           data={donVi}
+          onSearchChange={(q) => {
+            setDvSearch(q);
+            setDvPage(1);
+          }}
+          serverPagination={{
+            ...dvMeta,
+            onPageChange: (p) => setDvPage(p),
+          }}
           primaryAction={
             isCommand
               ? {
@@ -238,7 +341,7 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
               : undefined
           }
           columns={[
-            { key: 'madv', header: 'Mã đơn vị', className: 'font-mono font-bold' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'tendv', header: 'Tên đơn vị', className: 'font-semibold' },
             { key: 'loaidv', header: 'Loại đơn vị', render: (r) => <StatusBadge value={r.loaidv} /> },
             { key: 'quanSoHienTai', header: 'Quân số đang quản lý', className: 'text-center font-bold' },
@@ -268,12 +371,19 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
 
       {subTab === 'the' && (
         <DataTable
-          badgeCode="K01 · THERANGOAI"
-          title="Danh Sách Thẻ Ra Ngoài Doanh Trại & Định Danh QR"
-          subtitle="Mỗi thẻ gắn mã QR phục vụ kiểm soát nhanh tại phòng trực ban / cổng gác (Mục 4.6 ISR)"
+          title="Danh Sách Thẻ Ra Ngoài Doanh Trại"
+          subtitle="Quản lý phát hành, cấp phát và thu hồi thẻ ra ngoài tại phòng trực ban và cổng gác"
           loading={loading}
-          onRefresh={loadAll}
+          onRefresh={() => loadThe()}
           data={theList}
+          onSearchChange={(q) => {
+            setTheSearch(q);
+            setThePage(1);
+          }}
+          serverPagination={{
+            ...theMeta,
+            onPageChange: (p) => setThePage(p),
+          }}
           primaryAction={
             canManageCard
               ? {
@@ -286,12 +396,13 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
               : undefined
           }
           columns={[
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'sothe', header: 'Số thẻ', className: 'font-mono font-bold' },
             {
               key: 'ma_qr',
               header: 'Mã định danh QR',
               render: (r) => (
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs bg-slate-100 px-2.5 py-1 rounded-lg">
+                <span className="inline-flex items-center gap-1.5 text-xs bg-slate-100 px-2.5 py-1 rounded-lg">
                   <QrCode className="w-3.5 h-3.5 text-slate-600" /> {r.ma_qr || `QR-${r.sothe}`}
                 </span>
               ),
@@ -325,11 +436,18 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
 
       {subTab === 'tai-khoan' && isCommand && (
         <DataTable
-          badgeCode="B10 · TAIKHOAN"
-          title="Danh Sách Tài Khoản & Phân Quyền Theo Bộ Phận (RBAC + ABAC)"
+          title="Danh Sách Tài Khoản & Phân Quyền"
           loading={loading}
-          onRefresh={loadAll}
+          onRefresh={() => loadTaiKhoan()}
           data={taiKhoan}
+          onSearchChange={(q) => {
+            setTkSearch(q);
+            setTkPage(1);
+          }}
+          serverPagination={{
+            ...tkMeta,
+            onPageChange: (p) => setTkPage(p),
+          }}
           primaryAction={
             user.vaiTro === 'ADMIN'
               ? {
@@ -339,12 +457,12 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
               : undefined
           }
           columns={[
-            { key: 'matk', header: 'Mã TK', className: 'font-mono text-xs' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'username', header: 'Tên đăng nhập', className: 'font-bold' },
             { key: 'hoten_hienthi', header: 'Họ tên & Chức danh' },
             { key: 'vaitro', header: 'Vai trò hệ thống', render: (r) => <StatusBadge value={r.vaitro} /> },
-            { key: 'tendv', header: 'Phạm vi đơn vị (ABAC)' },
-            { key: 'so_lan_sai', header: 'Số lần sai MK', className: 'text-center' },
+            { key: 'tendv', header: 'Phạm vi đơn vị' },
+            { key: 'so_lan_sai', header: 'Số lần sai mật khẩu', className: 'text-center' },
             { key: 'trangthai', header: 'Trạng thái', render: (r) => <StatusBadge value={r.trangthai} /> },
           ]}
         />
@@ -354,32 +472,27 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
       <FormModal
         open={qnModal.open}
         onClose={() => setQnModal({ open: false })}
-        title={qnModal.edit ? `Cập nhật hồ sơ quân nhân (${qnModal.edit.maqn})` : 'Thêm mới hồ sơ quân nhân'}
-        subtitle="Thông tin SĐT & Quê quán được tự động mã hóa AES-256-GCM khi lưu vào SQL Server"
+        title={qnModal.edit ? `Cập nhật hồ sơ — ${qnModal.edit.hoten}` : 'Thêm mới hồ sơ quân nhân'}
+        subtitle="Số điện thoại và quê quán được bảo mật tự động khi lưu trữ"
         onSubmit={submitQuanNhan}
       >
         <div className="grid sm:grid-cols-2 gap-4">
-          {!qnModal.edit && (
-            <FormField label="Mã quân nhân (Để trống tự sinh)" hint="Ví dụ: QN20">
-              <input className={inputCls} value={qnForm.maqn} onChange={(e) => setQnForm({ ...qnForm, maqn: e.target.value })} placeholder="Tự động sinh mã..." />
-            </FormField>
-          )}
           <FormField label="Họ và tên" required>
             <input className={inputCls} value={qnForm.hoten} onChange={(e) => setQnForm({ ...qnForm, hoten: e.target.value })} required />
           </FormField>
           <FormField label="Đơn vị biên chế" required>
             <select className={inputCls} value={qnForm.madv} onChange={(e) => setQnForm({ ...qnForm, madv: e.target.value })}>
-              {donVi.map((d) => (
+              {donViOptions.map((d) => (
                 <option key={d.madv} value={d.madv}>
-                  {d.tendv} ({d.madv})
+                  {d.tendv}
                 </option>
               ))}
             </select>
           </FormField>
           <FormField label="Đối tượng" required>
             <select className={inputCls} value={qnForm.doituong} onChange={(e) => setQnForm({ ...qnForm, doituong: e.target.value })}>
-              <option value="HV">HV - Học viên</option>
-              <option value="SQ">SQ - Sĩ quan</option>
+              <option value="HV">Học viên</option>
+              <option value="SQ">Sĩ quan</option>
             </select>
           </FormField>
           <FormField label="Cấp bậc" required>
@@ -391,14 +504,12 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
           <FormField label="Ngày sinh">
             <input type="date" className={inputCls} value={qnForm.ngaysinh} onChange={(e) => setQnForm({ ...qnForm, ngaysinh: e.target.value })} />
           </FormField>
-          <FormField label="Số điện thoại (Bảo mật AES-256)">
+          <FormField label="Số điện thoại">
             <input className={inputCls} value={qnForm.sdt} onChange={(e) => setQnForm({ ...qnForm, sdt: e.target.value })} placeholder="098xxxxxxx" />
           </FormField>
-          <div className="sm:col-span-2">
-            <FormField label="Quê quán (Bảo mật AES-256)">
-              <input className={inputCls} value={qnForm.quequan} onChange={(e) => setQnForm({ ...qnForm, quequan: e.target.value })} />
-            </FormField>
-          </div>
+          <FormField label="Quê quán">
+            <input className={inputCls} value={qnForm.quequan} onChange={(e) => setQnForm({ ...qnForm, quequan: e.target.value })} />
+          </FormField>
         </div>
       </FormModal>
 
@@ -406,13 +517,10 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
       <FormModal
         open={dvModal.open}
         onClose={() => setDvModal({ open: false })}
-        title={dvModal.edit ? `Cập nhật đơn vị ${dvModal.edit.madv}` : 'Thêm mới đơn vị trực thuộc'}
+        title={dvModal.edit ? `Cập nhật đơn vị — ${dvModal.edit.tendv}` : 'Thêm mới đơn vị trực thuộc'}
         size="md"
         onSubmit={submitDonVi}
       >
-        <FormField label="Mã đơn vị" required>
-          <input className={inputCls} value={dvForm.madv} disabled={!!dvModal.edit} onChange={(e) => setDvForm({ ...dvForm, madv: e.target.value })} placeholder="VD: DV06" required />
-        </FormField>
         <FormField label="Tên đơn vị / Lớp" required>
           <input className={inputCls} value={dvForm.tendv} onChange={(e) => setDvForm({ ...dvForm, tendv: e.target.value })} placeholder="VD: CNTT 4" required />
         </FormField>
@@ -445,9 +553,9 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
       </FormModal>
 
       {/* Modal Tài khoản */}
-      <FormModal open={tkModal} onClose={() => setTkModal(false)} title="Thêm tài khoản phân quyền mới" size="md" onSubmit={submitTaiKhoan}>
+      <FormModal open={tkModal} onClose={() => setTkModal(false)} title="Thêm tài khoản người dùng mới" size="md" onSubmit={submitTaiKhoan}>
         <div className="grid sm:grid-cols-2 gap-4">
-          <FormField label="Username" required>
+          <FormField label="Tên đăng nhập" required>
             <input className={inputCls} value={tkForm.username} onChange={(e) => setTkForm({ ...tkForm, username: e.target.value })} required />
           </FormField>
           <FormField label="Mật khẩu khởi tạo" required>
@@ -458,18 +566,18 @@ export function DanhMucView({ user, notify }: { user: UserInfo; notify: (m: stri
               <input className={inputCls} value={tkForm.hotenHienthi} onChange={(e) => setTkForm({ ...tkForm, hotenHienthi: e.target.value })} required />
             </FormField>
           </div>
-          <FormField label="Vai trò (RBAC)" required>
+          <FormField label="Vai trò" required>
             <select className={inputCls} value={tkForm.vaitro} onChange={(e) => setTkForm({ ...tkForm, vaitro: e.target.value })}>
-              <option value="BP2_LOPTRUONG">BP2_LOPTRUONG (Lớp trưởng)</option>
-              <option value="BP1_TRUCBAN">BP1_TRUCBAN (Trực ban đại đội)</option>
-              <option value="BP3_CHIHUY">BP3_CHIHUY (Ban chỉ huy)</option>
-              <option value="ADMIN">ADMIN (Quản trị)</option>
+              <option value="BP2_LOPTRUONG">Lớp trưởng</option>
+              <option value="BP1_TRUCBAN">Trực ban đại đội</option>
+              <option value="BP3_CHIHUY">Ban chỉ huy Đại đội</option>
+              <option value="ADMIN">Quản trị hệ thống</option>
             </select>
           </FormField>
-          <FormField label="Phạm vi đơn vị (ABAC)">
+          <FormField label="Phạm vi đơn vị">
             <select className={inputCls} value={tkForm.madvPhamvi} onChange={(e) => setTkForm({ ...tkForm, madvPhamvi: e.target.value })}>
               <option value="">Toàn đại đội</option>
-              {donVi.map((d) => (
+              {donViOptions.map((d) => (
                 <option key={d.madv} value={d.madv}>
                   {d.tendv}
                 </option>

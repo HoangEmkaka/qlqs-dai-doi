@@ -40,20 +40,31 @@ public class NhiemVuController : BaseApiController
     // Bao gồm: 03.06.01, 02.06.02, 01.06.03, 01.06.04, 01.06.05, 01.06.06, 01.06.07
     // ========================================================================
     [HttpGet]
-    public async Task<IActionResult> GetDanhSach([FromQuery] string? trangthai = null)
+    public async Task<IActionResult> GetDanhSach(
+        [FromQuery] string? trangthai = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync(@"
-            SELECT p.sophieu, p.matrucban, tb.hoten AS hotenTrucBan, p.ngaylap, p.tennv, p.noidung,
-                   p.phamvi, p.diadiem, p.batdaudk, p.ketthucdk, p.chihuygiao, p.ketthuctt, p.trangthai,
-                   p.so_luong_yeucau, p.muc_khan_cap, p.nguon_tao,
-                   (SELECT COUNT(*) FROM dbo.CT_PHIEUHUYDONG c WHERE c.sophieu = p.sophieu AND c.tinhtrang <> N'Đã rút') AS tongSoNguoi,
-                   (SELECT COUNT(*) FROM dbo.CT_PHIEUHUYDONG c WHERE c.sophieu = p.sophieu AND c.tinhtrang = N'Đang thực hiện') AS soDangThucHien
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.PHIEUHUYDONG p
             INNER JOIN dbo.QUANNHAN tb ON tb.maqn = p.matrucban
             WHERE (@tt IS NULL OR @tt = '' OR p.trangthai = @tt)
-            ORDER BY p.ngaylap DESC, p.sophieu DESC",
-            new { tt = trangthai });
-        return OkResult(list);
+              AND (@search IS NULL OR @search = '' OR p.tennv LIKE N'%' + @search + N'%' OR p.diadiem LIKE N'%' + @search + N'%' OR p.phamvi LIKE N'%' + @search + N'%' OR tb.hoten LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT p.sophieu, p.matrucban, tb.hoten AS hotenTrucBan, p.ngaylap, p.tennv, p.noidung,
+                      p.phamvi, p.diadiem, p.batdaudk, p.ketthucdk, p.chihuygiao, p.ketthuctt, p.trangthai,
+                      p.so_luong_yeucau, p.muc_khan_cap, p.nguon_tao,
+                      (SELECT COUNT(*) FROM dbo.CT_PHIEUHUYDONG c WHERE c.sophieu = p.sophieu AND c.tinhtrang <> N'Đã rút') AS tongSoNguoi,
+                      (SELECT COUNT(*) FROM dbo.CT_PHIEUHUYDONG c WHERE c.sophieu = p.sophieu AND c.tinhtrang = N'Đang thực hiện') AS soDangThucHien
+               {fromWhere}",
+            "p.ngaylap DESC, p.sophieu DESC",
+            new { tt = trangthai, search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpGet("{sophieu}")]

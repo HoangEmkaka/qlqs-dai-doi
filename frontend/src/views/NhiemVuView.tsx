@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, Sparkles, Play, CheckCircle2, UserPlus } from 'lucide-react';
 import { api, localDateTimeInput, UserInfo } from '../api/client';
-import { DataTable } from '../components/shared/DataTable';
+import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
 
 export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: string, t?: 'ok' | 'err') => void }) {
   const [list, setList] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [meta, setMeta] = useState<PagedMeta>({ page: 1, pageSize: 10, total: 0, totalPages: 1 });
   const [soldiers, setSoldiers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -34,14 +37,15 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
   const isDutyOrCmd = user.vaiTro === 'ADMIN' || user.vaiTro === 'BP3_CHIHUY' || user.vaiTro === 'BP1_TRUCBAN';
   const canSelectSoldiers = user.vaiTro !== 'MT1_QUANNHAN';
 
-  const load = async () => {
+  const load = async (p = page, q = search) => {
     setLoading(true);
     try {
       const [nvRes, qnRes] = await Promise.all([
-        api.get('/nhiem-vu'),
-        api.get('/quan-nhan?chiDangCoMat=true'),
+        api.get(buildPagedUrl('/nhiem-vu', p, q)),
+        api.get('/quan-nhan?chiDangCoMat=true&pageSize=200'),
       ]);
       setList(nvRes.data || []);
+      setMeta(normalizeMeta(nvRes.meta, p, (nvRes.data || []).length));
       setSoldiers(qnRes.data || []);
     } catch (e: any) {
       notify(e.message, 'err');
@@ -51,8 +55,8 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    load(page, search);
+  }, [page, search]);
 
   const openDetail = async (sophieu: string) => {
     try {
@@ -81,7 +85,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
       const ids = (res.data.danhSachDeXuat || []).map((x: any) => x.maqn);
       setForm({ ...form, dsMaqn: ids });
       setDssNote(res.data.quyTacThuatToan);
-      notify(`DSS đã chọn tự động ${ids.length} quân nhân công bằng giữa các lớp.`);
+      notify(`Đã chọn tự động ${ids.length} quân nhân công bằng giữa các lớp.`);
     } catch (e: any) {
       notify(e.message, 'err');
     }
@@ -91,7 +95,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
     e.preventDefault();
     try {
       const res = await api.post('/nhiem-vu', form);
-      notify(res.message || 'Đã lập phiếu huy động MB06.');
+      notify(res.message || 'Đã lập phiếu huy động lực lượng.');
       setCreateOpen(false);
       load();
     } catch (e: any) {
@@ -102,16 +106,23 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
   return (
     <div className="space-y-4">
       <DataTable
-        badgeCode="QT06 · MB06"
-        title="Danh Sách Phiếu Huy Động Lực Lượng Làm Nhiệm Vụ Đột Xuất"
-        subtitle="Nhiệm vụ ngoài doanh trại bắt buộc có địa điểm & tính vắng trên MB04; nhiệm vụ trong doanh trại vẫn tính có mặt (chuẩn BT1–BT3)"
+        title="Danh Sách Nhiệm Vụ Đột Xuất"
+        subtitle="Nhiệm vụ ngoài doanh trại bắt buộc có địa điểm & tính vắng mặt; nhiệm vụ trong doanh trại vẫn tính có mặt"
         loading={loading}
-        onRefresh={load}
+        onRefresh={() => load()}
         data={list}
+        onSearchChange={(q) => {
+          setSearch(q);
+          setPage(1);
+        }}
+        serverPagination={{
+          ...meta,
+          onPageChange: (p) => setPage(p),
+        }}
         primaryAction={
           isDutyOrCmd
             ? {
-                label: 'Giao / Lập phiếu huy động (MB06)',
+                label: 'Giao nhiệm vụ mới',
                 onClick: () => {
                   setDssNote('');
                   setForm({
@@ -131,7 +142,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
             : undefined
         }
         columns={[
-          { key: 'sophieu', header: 'Số phiếu', className: 'font-mono font-bold text-xs' },
+          { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
           { key: 'ngaylap', header: 'Ngày lập' },
           { key: 'tennv', header: 'Tên nhiệm vụ', className: 'font-semibold' },
           { key: 'phamvi', header: 'Phạm vi', render: (r) => <StatusBadge value={r.phamvi} /> },
@@ -157,7 +168,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                   onClick={() => openPrint(r.sophieu)}
                   className="px-2.5 py-1 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 inline-flex items-center gap-1"
                 >
-                  <Printer className="w-3 h-3" /> MB06
+                  <Printer className="w-3 h-3" /> In phiếu
                 </button>
               </div>
             ),
@@ -169,8 +180,8 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
       <FormModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Giao nhiệm vụ & Lập Phiếu huy động lực lượng (MB06)"
-        subtitle="Kết hợp chức năng 03.06.01 (Giao nhiệm vụ) & 01.06.03 (Lập phiếu huy động)"
+        title="Giao nhiệm vụ & Huy động lực lượng"
+        subtitle="Tạo nhiệm vụ đột xuất và phân công quân nhân đang có mặt tại đơn vị"
         size="xl"
         onSubmit={submitCreate}
       >
@@ -180,8 +191,8 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
           </FormField>
           <FormField label="Phạm vi thực hiện" required>
             <select className={inputCls} value={form.phamvi} onChange={(e) => setForm({ ...form, phamvi: e.target.value })}>
-              <option value="Ngoài doanh trại">Ngoài doanh trại (Tính vắng trên MB04)</option>
-              <option value="Trong doanh trại">Trong doanh trại (Tính có mặt trên MB04)</option>
+              <option value="Ngoài doanh trại">Ngoài doanh trại (Tính vắng mặt)</option>
+              <option value="Trong doanh trại">Trong doanh trại (Vẫn tính có mặt)</option>
             </select>
           </FormField>
           <FormField label="Địa điểm thực hiện" required={form.phamvi === 'Ngoài doanh trại'}>
@@ -195,7 +206,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                 onClick={runDssSuggest}
                 className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-emerald-100 text-emerald-900 hover:bg-emerald-200 rounded-xl"
               >
-                <Sparkles className="w-3.5 h-3.5" /> Gợi ý DSS
+                <Sparkles className="w-3.5 h-3.5" /> Gợi ý quân số
               </button>
             </div>
           </FormField>
@@ -237,11 +248,11 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
         </FormField>
       </FormModal>
 
-      {/* Modal Điều hành chi tiết lực lượng nhiệm vụ (02.06.02 -> 01.06.07) */}
+      {/* Modal Điều hành chi tiết lực lượng nhiệm vụ */}
       <FormModal
         open={!!detailModal}
         onClose={() => setDetailModal(null)}
-        title={`Điều hành Phiếu huy động ${detailModal?.phieu?.sophieu || ''} — ${detailModal?.phieu?.tennv || ''}`}
+        title={`Điều hành nhiệm vụ — ${detailModal?.phieu?.tennv || ''}`}
         subtitle={`Phạm vi: ${detailModal?.phieu?.phamvi} · Trạng thái: ${detailModal?.phieu?.trangthai}`}
         size="xl"
         hideFooter
@@ -293,7 +304,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                     onClick={async () => {
                       try {
                         await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/xuat-phat`, {});
-                        notify('Đã kiểm đếm lực lượng và xuất phát (01.06.04).');
+                        notify('Đã kiểm đếm lực lượng và xuất phát.');
                         openDetail(detailModal.phieu.sophieu);
                         load();
                       } catch (e: any) {
@@ -302,7 +313,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl"
                   >
-                    <Play className="w-3.5 h-3.5" /> Kiểm đếm Xuất phát (01.06.04)
+                    <Play className="w-3.5 h-3.5" /> Kiểm đếm Xuất phát
                   </button>
                 )}
 
@@ -312,7 +323,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                     onClick={async () => {
                       try {
                         await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/ket-thuc`, {});
-                        notify('Đã xác nhận kết thúc nhiệm vụ đột xuất (01.06.07).');
+                        notify('Đã xác nhận kết thúc nhiệm vụ đột xuất.');
                         openDetail(detailModal.phieu.sophieu);
                         load();
                       } catch (e: any) {
@@ -321,7 +332,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Kết thúc nhiệm vụ (01.06.07)
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Kết thúc nhiệm vụ
                   </button>
                 )}
               </div>
@@ -331,7 +342,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
             <table className="w-full text-xs border-collapse border border-slate-200">
               <thead className="bg-slate-100 text-slate-700 font-bold">
                 <tr>
-                  <th className="p-2.5 text-left">Mã QN</th>
+                  <th className="p-2.5 text-center">STT</th>
                   <th className="p-2.5 text-left">Họ tên</th>
                   <th className="p-2.5 text-left">Lớp</th>
                   <th className="p-2.5 text-left">Giờ đi</th>
@@ -342,9 +353,9 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(detailModal.chiTiet || []).map((c: any) => (
+                {(detailModal.chiTiet || []).map((c: any, idx: number) => (
                   <tr key={c.maqn}>
-                    <td className="p-2.5 font-mono font-bold">{c.maqn}</td>
+                    <td className="p-2.5 text-center font-semibold">{idx + 1}</td>
                     <td className="p-2.5 font-semibold">{c.hoten}</td>
                     <td className="p-2.5">{c.lop}</td>
                     <td className="p-2.5">{c.giodi || '—'}</td>
@@ -361,7 +372,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                             onClick={async () => {
                               try {
                                 await api.post(`/nhiem-vu/${detailModal.phieu.sophieu}/ghi-nhan-ve`, { maqn: c.maqn });
-                                notify(`Đã ghi nhận ${c.hoten} trở về (01.06.06).`);
+                                notify(`Đã ghi nhận ${c.hoten} trở về.`);
                                 openDetail(detailModal.phieu.sophieu);
                                 load();
                               } catch (e: any) {
@@ -383,7 +394,7 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
                                   maqn: c.maqn,
                                   ghichu: 'Rút theo điều động trực ban',
                                 });
-                                notify(`Đã rút ${c.hoten} khỏi nhiệm vụ (01.06.05).`);
+                                notify(`Đã rút ${c.hoten} khỏi nhiệm vụ.`);
                                 openDetail(detailModal.phieu.sophieu);
                                 load();
                               } catch (e: any) {
@@ -409,9 +420,8 @@ export function NhiemVuView({ user, notify }: { user: UserInfo; notify: (m: stri
       <PrintModal
         open={!!printData}
         onClose={() => setPrintData(null)}
-        formCode="MB06"
         title="PHIẾU HUY ĐỘNG LỰC LƯỢNG LÀM NHIỆM VỤ ĐỘT XUẤT"
-        subtitle={printData ? `Số phiếu: ${printData.thongTinPhieu.SoHieuPhieu} · Ngày lập: ${printData.thongTinPhieu.Ngay}` : ''}
+        subtitle={printData ? `Ngày lập: ${printData.thongTinPhieu.Ngay}` : ''}
       >
         {printData && (
           <div className="space-y-3">

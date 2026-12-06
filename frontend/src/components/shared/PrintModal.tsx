@@ -5,7 +5,7 @@ import { FormModal } from './FormModal';
 interface PrintModalProps {
   open: boolean;
   onClose: () => void;
-  formCode: string;
+  formCode?: string;
   title: string;
   subtitle?: string;
   leftSignLabel?: string;
@@ -16,7 +16,6 @@ interface PrintModalProps {
 export function PrintModal({
   open,
   onClose,
-  formCode,
   title,
   subtitle,
   leftSignLabel = 'TRỰC BAN ĐẠI ĐỘI',
@@ -24,7 +23,7 @@ export function PrintModal({
   children,
 }: PrintModalProps) {
   return (
-    <FormModal open={open} onClose={onClose} title={`${formCode} — ${title}`} subtitle="Biểu mẫu chuẩn in A4" size="2xl" hideFooter>
+    <FormModal open={open} onClose={onClose} title={title} subtitle="Biểu mẫu chuẩn in A4" size="2xl" hideFooter>
       <div className="flex justify-end mb-3 print:hidden">
         <button
           type="button"
@@ -32,7 +31,7 @@ export function PrintModal({
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-xl"
         >
           <Printer className="w-4 h-4" />
-          In mẫu biểu ({formCode})
+          In biểu mẫu
         </button>
       </div>
 

@@ -1,17 +1,32 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, Sparkles } from 'lucide-react';
 import { api, localDateTimeInput, UserInfo } from '../api/client';
-import { DataTable } from '../components/shared/DataTable';
+import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
 import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
+
+const EMPTY_META: PagedMeta = { page: 1, pageSize: 10, total: 0, totalPages: 1 };
+const HIDDEN_PRINT_KEYS = /^(ma_?luot|madkrn|makb|matk|maqn|madv)$/i;
 
 export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: string, t?: 'ok' | 'err') => void }) {
   const [subTab, setSubTab] = useState<'mb01' | 'mb02' | 'mb03'>('mb01');
   const [loading, setLoading] = useState(false);
 
   const [raNgoai, setRaNgoai] = useState<any[]>([]);
+  const [rnPage, setRnPage] = useState(1);
+  const [rnSearch, setRnSearch] = useState('');
+  const [rnMeta, setRnMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [khamBenh, setKhamBenh] = useState<any[]>([]);
+  const [kbPage, setKbPage] = useState(1);
+  const [kbSearch, setKbSearch] = useState('');
+  const [kbMeta, setKbMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [tiepKhach, setTiepKhach] = useState<any[]>([]);
+  const [tkPage, setTkPage] = useState(1);
+  const [tkSearch, setTkSearch] = useState('');
+  const [tkMeta, setTkMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [soldiers, setSoldiers] = useState<any[]>([]);
   const [cards, setCards] = useState<any[]>([]);
 
@@ -19,7 +34,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
   const [addOpen, setAddOpen] = useState(false);
   const [actionModal, setActionModal] = useState<{ type: string; row: any } | null>(null);
   const [dssHint, setDssHint] = useState<any>(null);
-  const [printState, setPrintState] = useState<{ open: boolean; code: string; title: string; rows: any[] }>({ open: false, code: '', title: '', rows: [] });
+  const [printState, setPrintState] = useState<{ open: boolean; title: string; rows: any[] }>({ open: false, title: '', rows: [] });
 
   // Form states
   const defaultHenVe = localDateTimeInput(3);
@@ -33,21 +48,41 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
   const isDutyOrCmd = isCommand || user.vaiTro === 'BP1_TRUCBAN';
   const canCreate = user.vaiTro !== 'MT1_QUANNHAN';
 
+  const loadLookups = async () => {
+    try {
+      const [qnRes, cardRes] = await Promise.all([
+        api.get('/quan-nhan?trangthai=Đang quản lý&pageSize=200'),
+        api.get('/the-ra-ngoai?pageSize=200'),
+      ]);
+      setSoldiers(qnRes.data || []);
+      setCards(cardRes.data || []);
+    } catch {
+      // Handled by main data loader
+    }
+  };
+
+  const loadRaNgoai = async (p = rnPage, s = rnSearch) => {
+    const res = await api.get(buildPagedUrl('/ra-ngoai', p, s));
+    setRaNgoai(res.data || []);
+    setRnMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
+  const loadKhamBenh = async (p = kbPage, s = kbSearch) => {
+    const res = await api.get(buildPagedUrl('/kham-benh', p, s));
+    setKhamBenh(res.data || []);
+    setKbMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
+  const loadTiepKhach = async (p = tkPage, s = tkSearch) => {
+    const res = await api.get(buildPagedUrl('/tiep-khach', p, s));
+    setTiepKhach(res.data || []);
+    setTkMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const [rnRes, kbRes, tkRes, qnRes, cardRes] = await Promise.all([
-        api.get('/ra-ngoai'),
-        api.get('/kham-benh'),
-        api.get('/tiep-khach'),
-        api.get('/quan-nhan?trangthai=Đang quản lý'),
-        api.get('/the-ra-ngoai'),
-      ]);
-      setRaNgoai(rnRes.data || []);
-      setKhamBenh(kbRes.data || []);
-      setTiepKhach(tkRes.data || []);
-      setSoldiers(qnRes.data || []);
-      setCards(cardRes.data || []);
+      await Promise.all([loadLookups(), loadRaNgoai(), loadKhamBenh(), loadTiepKhach()]);
     } catch (e: any) {
       notify(e.message, 'err');
     } finally {
@@ -56,8 +91,29 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
   };
 
   useEffect(() => {
-    loadData();
+    loadLookups();
   }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    loadRaNgoai(rnPage, rnSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [rnPage, rnSearch]);
+
+  useEffect(() => {
+    setLoading(true);
+    loadKhamBenh(kbPage, kbSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [kbPage, kbSearch]);
+
+  useEffect(() => {
+    setLoading(true);
+    loadTiepKhach(tkPage, tkSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [tkPage, tkSearch]);
 
   const openApproveWithDss = async (type: string, row: any) => {
     setDssHint(null);
@@ -75,9 +131,10 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
     e.preventDefault();
     try {
       if (subTab === 'mb01') {
+        const selectedName = soldiers.find((s) => s.maqn === rnForm.maqn)?.hoten || 'quân nhân';
         const res = await api.post('/ra-ngoai', rnForm, {
           type: 'DE_XUAT_RA_NGOAI',
-          desc: `Đề xuất ra ngoài cho ${rnForm.maqn}`,
+          desc: `Đề xuất ra ngoài cho ${selectedName}`,
           payload: rnForm,
         });
         notify(res.message || 'Đã tạo đăng ký ra ngoài.');
@@ -107,7 +164,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         res = await api.post(
           `/ra-ngoai/${row.madkrn}/cap-the`,
           { sothe: actForm.sothe },
-          { type: 'CAP_THE_OFFLINE', desc: `Cấp thẻ ${actForm.sothe} cho lượt ${row.madkrn}`, payload: { madkrn: row.madkrn, sothe: actForm.sothe } }
+          { type: 'CAP_THE_OFFLINE', desc: `Cấp thẻ ${actForm.sothe} cho ${row.hoten || 'quân nhân'}`, payload: { madkrn: row.madkrn, sothe: actForm.sothe } }
         );
       } else if (type === 'rn-ve') {
         res = await api.post(`/ra-ngoai/${row.madkrn}/ghi-nhan-ve`, { sotheTra: actForm.sothe || row.sothe, ghichu: actForm.ghichu });
@@ -136,18 +193,21 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
     }
   };
 
-  const openPrintLedger = async (code: 'MB01' | 'MB02' | 'MB03') => {
+  const openPrintLedger = async (ledger: 'rn' | 'kb' | 'tk') => {
     try {
-      const endpoint = code === 'MB01' ? '/ra-ngoai/mb01?tuNgay=2026-10-01&denNgay=2026-12-31'
-        : code === 'MB02' ? '/kham-benh/mb02?tuNgay=2026-10-01&denNgay=2026-12-31'
-        : '/tiep-khach/mb03?tuNgay=2026-10-01&denNgay=2026-12-31';
+      const endpoint =
+        ledger === 'rn'
+          ? '/ra-ngoai/mb01?tuNgay=2026-10-01&denNgay=2026-12-31'
+          : ledger === 'kb'
+          ? '/kham-benh/mb02?tuNgay=2026-10-01&denNgay=2026-12-31'
+          : '/tiep-khach/mb03?tuNgay=2026-10-01&denNgay=2026-12-31';
       const res = await api.get(endpoint);
       const titles = {
-        MB01: 'SỔ ĐĂNG KÝ RA VÀO DOANH TRẠI',
-        MB02: 'SỔ KHÁM CHỮA BỆNH',
-        MB03: 'SỔ TIẾP KHÁCH',
+        rn: 'SỔ ĐĂNG KÝ RA VÀO DOANH TRẠI',
+        kb: 'SỔ KHÁM CHỮA BỆNH',
+        tk: 'SỔ TIẾP KHÁCH',
       };
-      setPrintState({ open: true, code, title: titles[code], rows: res.data || [] });
+      setPrintState({ open: true, title: titles[ledger], rows: res.data || [] });
     } catch (e: any) {
       notify(e.message, 'err');
     }
@@ -155,14 +215,17 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
 
   const availableCards = cards.filter((c) => c.tinhtrang === 'Sẵn sàng');
   const availableSoldiers = soldiers.filter((s) => s.tinhTrangHienTai === 'Có mặt');
+  const printColumns = printState.rows[0]
+    ? Object.keys(printState.rows[0]).filter((k) => !HIDDEN_PRINT_KEYS.test(k))
+    : [];
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 flex-wrap">
         {[
-          { id: 'mb01', label: 'QT01 · Sổ Ra Vào Doanh Trại (MB01)' },
-          { id: 'mb02', label: 'QT02 · Sổ Khám Chữa Bệnh (MB02)' },
-          { id: 'mb03', label: 'QT03 · Sổ Tiếp Khách (MB03)' },
+          { id: 'mb01', label: 'Sổ Ra Vào Doanh Trại' },
+          { id: 'mb02', label: 'Sổ Khám Chữa Bệnh' },
+          { id: 'mb03', label: 'Sổ Tiếp Khách' },
         ].map((t) => (
           <button
             key={t.id}
@@ -177,20 +240,27 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         ))}
       </div>
 
-      {/* MB01 */}
+      {/* Ra ngoài */}
       {subTab === 'mb01' && (
         <DataTable
-          badgeCode="QT01 · MB01"
           title="Sổ Đăng Ký Quân Nhân Ra Vào Doanh Trại"
-          subtitle="Kiểm soát chặt chẽ đề xuất lớp trưởng -> trực ban lập sổ -> chỉ huy duyệt -> cấp/thu thẻ Transaction chống trùng vắng"
+          subtitle="Theo dõi đề xuất từ lớp trưởng, trình trực ban xác nhận, chỉ huy phê duyệt, cấp và thu hồi thẻ khi trở về"
           loading={loading}
-          onRefresh={loadData}
+          onRefresh={() => loadData()}
           data={raNgoai}
-          extraActions={[{ label: 'Xem / In Sổ MB01', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('MB01') }]}
+          onSearchChange={(q) => {
+            setRnSearch(q);
+            setRnPage(1);
+          }}
+          serverPagination={{
+            ...rnMeta,
+            onPageChange: (p) => setRnPage(p),
+          }}
+          extraActions={[{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('rn') }]}
           primaryAction={
             canCreate
               ? {
-                  label: user.vaiTro === 'BP2_LOPTRUONG' ? 'Đề xuất ra ngoài (02.01.01)' : 'Thêm đăng ký ra ngoài',
+                  label: user.vaiTro === 'BP2_LOPTRUONG' ? 'Đề xuất ra ngoài' : 'Thêm đăng ký ra ngoài',
                   onClick: () => {
                     setRnForm({ maqn: availableSoldiers[0]?.maqn || '', lydo: '', tghenve: defaultHenVe, ghichu: '' });
                     setAddOpen(true);
@@ -199,12 +269,12 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
               : undefined
           }
           columns={[
-            { key: 'madkrn', header: 'Mã lượt', className: 'font-mono text-xs font-bold' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'ngaydk', header: 'Ngày ĐK' },
             { key: 'hoten', header: 'Họ và tên', className: 'font-semibold' },
             { key: 'lop', header: 'Lớp' },
             { key: 'lydo', header: 'Lý do ra ngoài' },
-            { key: 'sothe', header: 'Thẻ', className: 'font-mono font-bold text-center' },
+            { key: 'sothe', header: 'Số thẻ', className: 'font-mono font-bold text-center' },
             { key: 'tgdi', header: 'Giờ đi' },
             { key: 'tghenve', header: 'Hẹn về' },
             { key: 'tgve', header: 'Giờ về' },
@@ -225,7 +295,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
                       onClick={async () => {
                         try {
                           await api.post(`/ra-ngoai/${r.madkrn}/trinh-duyet`);
-                          notify('Đã ghi sổ và trình Chỉ huy duyệt (01.01.02).');
+                          notify('Đã ghi sổ và trình Chỉ huy duyệt.');
                           loadData();
                         } catch (err: any) {
                           notify(err.message, 'err');
@@ -276,16 +346,23 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         />
       )}
 
-      {/* MB02 */}
+      {/* Khám bệnh */}
       {subTab === 'mb02' && (
         <DataTable
-          badgeCode="QT02 · MB02"
           title="Sổ Khám Chữa Bệnh Quân Nhân"
-          subtitle="Bệnh lý nhạy cảm được mã hóa AES-256-GCM và ẩn chi tiết với tài khoản không có thẩm quyền (Mục 4.11)"
+          subtitle="Thông tin bệnh lý nhạy cảm được bảo vệ và phân quyền hiển thị phù hợp theo quy định"
           loading={loading}
-          onRefresh={loadData}
+          onRefresh={() => loadData()}
           data={khamBenh}
-          extraActions={[{ label: 'Xem / In Sổ MB02', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('MB02') }]}
+          onSearchChange={(q) => {
+            setKbSearch(q);
+            setKbPage(1);
+          }}
+          serverPagination={{
+            ...kbMeta,
+            onPageChange: (p) => setKbPage(p),
+          }}
+          extraActions={[{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('kb') }]}
           primaryAction={
             canCreate
               ? {
@@ -298,7 +375,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
               : undefined
           }
           columns={[
-            { key: 'makb', header: 'Mã KB', className: 'font-mono text-xs font-bold' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'ngaykham', header: 'Ngày khám' },
             { key: 'hoten', header: 'Họ và tên', className: 'font-semibold' },
             { key: 'donvi', header: 'Đơn vị' },
@@ -331,7 +408,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
                       }}
                       className="px-2.5 py-1 text-xs font-semibold bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
                     >
-                      Ghi kết luận QY
+                      Ghi kết luận Quân y
                     </button>
                   )}
                   {isDutyOrCmd && r.chihuyduyet && !r.tgra && (
@@ -350,16 +427,23 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         />
       )}
 
-      {/* MB03 */}
+      {/* Tiếp khách */}
       {subTab === 'mb03' && (
         <DataTable
-          badgeCode="QT03 · MB03"
           title="Sổ Đăng Ký Tiếp Khách"
-          subtitle="Bắt buộc xác định vị trí tiếp khách và quan hệ thân nhân trước khi trình Chỉ huy phê duyệt"
+          subtitle="Xác định đầy đủ vị trí tiếp khách và mối quan hệ thân nhân trước khi trình Chỉ huy phê duyệt"
           loading={loading}
-          onRefresh={loadData}
+          onRefresh={() => loadData()}
           data={tiepKhach}
-          extraActions={[{ label: 'Xem / In Sổ MB03', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('MB03') }]}
+          onSearchChange={(q) => {
+            setTkSearch(q);
+            setTkPage(1);
+          }}
+          serverPagination={{
+            ...tkMeta,
+            onPageChange: (p) => setTkPage(p),
+          }}
+          extraActions={[{ label: 'Xem / In Sổ', icon: <Printer className="w-4 h-4" />, onClick: () => openPrintLedger('tk') }]}
           primaryAction={
             canCreate
               ? {
@@ -372,7 +456,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
               : undefined
           }
           columns={[
-            { key: 'matk', header: 'Mã TK', className: 'font-mono text-xs font-bold' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'ngaytiep', header: 'Ngày tiếp' },
             { key: 'hoten', header: 'Họ và tên QN', className: 'font-semibold' },
             { key: 'lop', header: 'Lớp' },
@@ -428,18 +512,18 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         />
       )}
 
-      {/* Modal Thêm mới chung cho MB01 / MB02 / MB03 */}
+      {/* Modal Thêm mới */}
       <FormModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
         title={
           subTab === 'mb01'
-            ? 'Đăng ký / Đề xuất quân nhân ra ngoài (MB01)'
+            ? 'Đăng ký / Đề xuất quân nhân ra ngoài'
             : subTab === 'mb02'
-            ? 'Đăng ký quân nhân đi khám chữa bệnh (MB02)'
-            : 'Đăng ký quân nhân tiếp khách (MB03)'
+            ? 'Đăng ký quân nhân đi khám chữa bệnh'
+            : 'Đăng ký quân nhân tiếp khách'
         }
-        subtitle="Chỉ liệt kê quân nhân đang có mặt thực tế tại đơn vị (chống trùng trạng thái vắng)"
+        subtitle="Chỉ liệt kê quân nhân đang có mặt thực tế tại đơn vị"
         size="md"
         onSubmit={handleAddSubmit}
       >
@@ -458,7 +542,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             <option value="">-- Chọn quân nhân --</option>
             {availableSoldiers.map((s) => (
               <option key={s.maqn} value={s.maqn}>
-                {s.maqn} — {s.hoten} ({s.capbac} · {s.tendv})
+                {s.hoten} ({s.capbac} · {s.tendv})
               </option>
             ))}
           </select>
@@ -483,10 +567,10 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
             <FormField label="Triệu chứng / Căn bệnh ban đầu" required>
               <input className={inputCls} value={kbForm.canbenh} onChange={(e) => setKbForm({ ...kbForm, canbenh: e.target.value })} placeholder="VD: Sốt cao, viêm họng..." required />
             </FormField>
-            <FormField label="Mức bảo vệ quyền riêng tư y tế (Mục 4.11)">
+            <FormField label="Mức bảo vệ thông tin y tế">
               <select className={inputCls} value={kbForm.mucRiengtu} onChange={(e) => setKbForm({ ...kbForm, mucRiengtu: e.target.value })}>
                 <option value="THONG_THUONG">Thông thường</option>
-                <option value="NHAY_CAM">Nhạy cảm — Ẩn bệnh án với người ngoài & Mã hóa AES-256</option>
+                <option value="NHAY_CAM">Nhạy cảm — Chỉ người có thẩm quyền xem chi tiết</option>
               </select>
             </FormField>
           </>
@@ -512,7 +596,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         )}
       </FormModal>
 
-      {/* Modal Thao tác nghiệp vụ (Duyệt / Cấp thẻ / Thu thẻ / Kết luận QY...) */}
+      {/* Modal Thao tác nghiệp vụ */}
       <FormModal
         open={!!actionModal}
         onClose={() => setActionModal(null)}
@@ -525,7 +609,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
           <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs space-y-1">
             <div className="flex items-center justify-between font-bold text-emerald-900">
               <span className="inline-flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-emerald-700" /> Gợi ý Hỗ trợ ra quyết định (DSS Mục 4.7)
+                <Sparkles className="w-4 h-4 text-emerald-700" /> Gợi ý hỗ trợ phê duyệt
               </span>
               <StatusBadge value={dssHint.mucDeXuat} />
             </div>
@@ -552,12 +636,12 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         )}
 
         {actionModal?.type === 'rn-capthe' && (
-          <FormField label="Chọn thẻ ra ngoài trạng thái 'Sẵn sàng' (Để trống nếu đi phép dài ngày)" hint="Hệ thống khóa Transaction cập nhật đồng thời thẻ và sổ MB01">
+          <FormField label="Chọn thẻ ra ngoài trạng thái 'Sẵn sàng' (Để trống nếu đi phép dài ngày)" hint="Hệ thống cập nhật đồng thời trạng thái thẻ và sổ ra vào">
             <select className={inputCls} value={actForm.sothe} onChange={(e) => setActForm({ ...actForm, sothe: e.target.value })}>
               <option value="">-- Không cấp thẻ (Đi phép có giấy phép riêng) --</option>
               {availableCards.map((c) => (
                 <option key={c.sothe} value={c.sothe}>
-                  Thẻ {c.sothe} ({c.ma_qr})
+                  Thẻ {c.sothe}
                 </option>
               ))}
             </select>
@@ -572,7 +656,7 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
               </FormField>
             )}
             <FormField label="Ghi chú khi trở về">
-              <input className={inputCls} value={actForm.ghichu} onChange={(e) => setActForm({ ...actForm, ghichu: e.target.value })} placeholder="Hệ thống tự động gắn 'Về muộn' nếu trễ giờ hẹn" />
+              <input className={inputCls} value={actForm.ghichu} onChange={(e) => setActForm({ ...actForm, ghichu: e.target.value })} placeholder="Hệ thống tự động ghi nhận 'Về muộn' nếu trễ giờ hẹn" />
             </FormField>
           </>
         )}
@@ -616,25 +700,26 @@ export function SoDangKyView({ user, notify }: { user: UserInfo; notify: (m: str
         )}
       </FormModal>
 
-      {/* Modal In sổ MB01..MB03 */}
-      <PrintModal open={printState.open} onClose={() => setPrintState({ ...printState, open: false })} formCode={printState.code} title={printState.title}>
+      {/* Modal In sổ */}
+      <PrintModal open={printState.open} onClose={() => setPrintState({ ...printState, open: false })} title={printState.title}>
         <table className="w-full border-collapse border border-slate-400 text-[11px]">
           <thead>
             <tr className="bg-slate-100">
-              {printState.rows[0] &&
-                Object.keys(printState.rows[0]).map((k) => (
-                  <th key={k} className="border border-slate-400 px-2 py-1.5 text-left">
-                    {k}
-                  </th>
-                ))}
+              <th className="border border-slate-400 px-2 py-1.5 text-center">STT</th>
+              {printColumns.map((k) => (
+                <th key={k} className="border border-slate-400 px-2 py-1.5 text-left">
+                  {k}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {printState.rows.map((r, i) => (
               <tr key={i}>
-                {Object.values(r).map((v: any, j) => (
-                  <td key={j} className="border border-slate-400 px-2 py-1">
-                    {v ?? ''}
+                <td className="border border-slate-400 px-2 py-1 text-center">{i + 1}</td>
+                {printColumns.map((k) => (
+                  <td key={k} className="border border-slate-400 px-2 py-1">
+                    {r[k] ?? ''}
                   </td>
                 ))}
               </tr>

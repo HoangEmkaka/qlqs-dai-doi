@@ -42,4 +42,25 @@ public abstract class BaseApiController : ControllerBase
 
     protected IActionResult OkResult<T>(T data, string? message = null, object? meta = null)
         => Ok(new ApiResponse<T>(true, data, message, meta));
+
+    protected static (int Page, int PageSize) ParsePaging(int? page, int? pageSize, bool? all = null)
+    {
+        if (all == true) return (1, 500);
+        var safePage = Math.Max(1, page ?? 1);
+        var safeSize = pageSize is > 0 ? Math.Clamp(pageSize.Value, 1, 500) : 10;
+        return (safePage, safeSize);
+    }
+
+    protected IActionResult OkPaged(Qlqs.Api.Infrastructure.PagedRows paged, string? message = null)
+        => OkResult(paged.Items, message, new PaginationMeta(paged.Page, paged.PageSize, paged.Total, paged.TotalPages));
+
+    protected static (List<T> Items, PaginationMeta Meta) PaginateList<T>(IReadOnlyList<T> source, int page, int pageSize)
+    {
+        var safePage = Math.Max(1, page);
+        var safeSize = Math.Clamp(pageSize, 1, 500);
+        var total = source.Count;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)safeSize));
+        var items = source.Skip((safePage - 1) * safeSize).Take(safeSize).ToList();
+        return (items, new PaginationMeta(safePage, safeSize, total, totalPages));
+    }
 }

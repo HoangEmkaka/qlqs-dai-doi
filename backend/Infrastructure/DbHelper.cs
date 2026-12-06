@@ -3,6 +3,8 @@ using Microsoft.Data.SqlClient;
 
 namespace Qlqs.Api.Infrastructure;
 
+public sealed record PagedRows(List<Dictionary<string, object?>> Items, int Page, int PageSize, int Total, int TotalPages);
+
 public class DbHelper
 {
     public string ConnectionString { get; }
@@ -108,6 +110,42 @@ public class DbHelper
 
     public Task<List<Dictionary<string, object?>>> ExecuteSpAsync(string spName, object? parameters = null)
         => QueryListAsync(spName, parameters, null, null, CommandType.StoredProcedure);
+
+    public async Task<PagedRows> QueryPagedAsync(
+        string countSql,
+        string selectSql,
+        string orderBySql,
+        object? parameters,
+        int page,
+        int pageSize)
+    {
+        var safePage = Math.Max(1, page);
+        var safeSize = Math.Clamp(pageSize, 1, 500);
+        var total = await ExecuteScalarAsync<int>(countSql, parameters);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)safeSize));
+        var offset = (safePage - 1) * safeSize;
+
+        var merged = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        if (parameters != null)
+        {
+            if (parameters is IDictionary<string, object?> dict)
+            {
+                foreach (var kv in dict)
+                    merged[kv.Key.TrimStart('@')] = kv.Value;
+            }
+            else
+            {
+                foreach (var prop in parameters.GetType().GetProperties())
+                    merged[prop.Name] = prop.GetValue(parameters);
+            }
+        }
+        merged["__offset"] = offset;
+        merged["__pageSize"] = safeSize;
+
+        var pagedSql = $"{selectSql}\nORDER BY {orderBySql}\nOFFSET @__offset ROWS FETCH NEXT @__pageSize ROWS ONLY";
+        var items = await QueryListAsync(pagedSql, merged);
+        return new PagedRows(items, safePage, safeSize, total, totalPages);
+    }
 
     private static SqlCommand CreateCommand(SqlConnection conn, SqlTransaction? tx, string sql, object? parameters, CommandType commandType)
     {

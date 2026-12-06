@@ -36,14 +36,19 @@ public class SoDangKyController : BaseApiController
     // Bao gồm: 02.01.01, 01.01.02, 03.01.03, 01.01.04, 01.01.05, 01.01.06
     // ========================================================================
     [HttpGet("ra-ngoai")]
-    public async Task<IActionResult> GetRaNgoai([FromQuery] DateTime? tuNgay = null, [FromQuery] DateTime? denNgay = null, [FromQuery] string? madv = null, [FromQuery] string? trangthai = null)
+    public async Task<IActionResult> GetRaNgoai(
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
+        [FromQuery] string? madv = null,
+        [FromQuery] string? trangthai = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        [FromQuery] bool? all = null)
     {
+        var (p, ps) = ParsePaging(page, pageSize, all);
         var effMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : madv;
-        var list = await _db.QueryListAsync(@"
-            SELECT r.madkrn, r.maqn, q.hoten, q.capbac, q.madv, d.tendv AS lop,
-                   r.sothe, r.ngaydk, r.lydo, r.tgdi, r.tghenve, r.tgve,
-                   r.chihuyduyet, r.ghichu, r.trangthai_luot,
-                   CASE WHEN r.tgdi IS NOT NULL AND r.tgve IS NULL AND r.tghenve < GETDATE() THEN 1 ELSE 0 END AS dangQuaGio
+        const string fromWhere = @"
             FROM dbo.DANGKYRANGOAI r
             INNER JOIN dbo.QUANNHAN q ON q.maqn = r.maqn
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
@@ -51,24 +56,38 @@ public class SoDangKyController : BaseApiController
               AND (@denNgay IS NULL OR r.ngaydk <= @denNgay)
               AND (@madv IS NULL OR @madv = '' OR q.madv = @madv)
               AND (@tt IS NULL OR @tt = '' OR r.trangthai_luot = @tt)
-            ORDER BY r.ngaydk DESC, r.madkrn DESC",
-            new { tuNgay, denNgay, madv = effMadv, tt = trangthai });
-        return OkResult(list);
+              AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR r.lydo LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%' OR r.sothe LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT r.madkrn, r.maqn, q.hoten, q.capbac, q.madv, d.tendv AS lop,
+                      r.sothe, r.ngaydk, r.lydo, r.tgdi, r.tghenve, r.tgve,
+                      r.chihuyduyet, r.ghichu, r.trangthai_luot,
+                      CASE WHEN r.tgdi IS NOT NULL AND r.tgve IS NULL AND r.tghenve < GETDATE() THEN 1 ELSE 0 END AS dangQuaGio
+               {fromWhere}",
+            "r.ngaydk DESC, r.madkrn DESC",
+            new { tuNgay, denNgay, madv = effMadv, tt = trangthai, search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpGet("ra-ngoai/qua-gio")]
-    public async Task<IActionResult> GetQuaGioChuaVe()
+    public async Task<IActionResult> GetQuaGioChuaVe([FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        // 01.01.06. Theo dõi quân nhân quá giờ hẹn chưa về
-        var list = await _db.QueryListAsync(@"
-            SELECT r.madkrn, r.maqn, q.hoten, q.capbac, d.tendv AS lop, r.sothe,
-                   r.tgdi, r.tghenve, DATEDIFF(MINUTE, r.tghenve, GETDATE()) AS soPhutQuaGio, r.lydo
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.DANGKYRANGOAI r
             INNER JOIN dbo.QUANNHAN q ON q.maqn = r.maqn
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
-            WHERE r.tgdi IS NOT NULL AND r.tgve IS NULL AND r.tghenve < GETDATE()
-            ORDER BY soPhutQuaGio DESC");
-        return OkResult(list, "Danh sách quân nhân quá giờ hẹn chưa về (01.01.06).");
+            WHERE r.tgdi IS NOT NULL AND r.tgve IS NULL AND r.tghenve < GETDATE()";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT r.madkrn, r.maqn, q.hoten, q.capbac, d.tendv AS lop, r.sothe,
+                      r.tgdi, r.tghenve, DATEDIFF(MINUTE, r.tghenve, GETDATE()) AS soPhutQuaGio, r.lydo
+               {fromWhere}",
+            "soPhutQuaGio DESC",
+            null,
+            p, ps);
+        return OkPaged(paged, "Danh sách quân nhân quá giờ hẹn chưa về.");
     }
 
     [HttpGet("ra-ngoai/mb01")]
@@ -299,24 +318,37 @@ public class SoDangKyController : BaseApiController
     // Bao gồm: 02.02.01, 01.02.02, 03.02.03, 01.02.04, 01.02.05, 01.02.06
     // ========================================================================
     [HttpGet("kham-benh")]
-    public async Task<IActionResult> GetKhamBenh([FromQuery] DateTime? tuNgay = null, [FromQuery] DateTime? denNgay = null, [FromQuery] string? madv = null)
+    public async Task<IActionResult> GetKhamBenh(
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
+        [FromQuery] string? madv = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        [FromQuery] bool? all = null)
     {
+        var (p, ps) = ParsePaging(page, pageSize, all);
         var effMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : madv;
-        var list = await _db.QueryListAsync(@"
-            SELECT k.makb, k.maqn, q.hoten, q.capbac, q.madv, d.tendv AS donvi,
-                   k.ngaykham, k.canbenh, k.canbenh_enc, k.chihuyduyet,
-                   k.ketluanqy, k.ketluanqy_enc, k.tgvao, k.tgra,
-                   k.trangthai_luot, k.muc_riengtu, k.noi_dieu_tri
+        const string fromWhere = @"
             FROM dbo.DANGKYKHAMBENH k
             INNER JOIN dbo.QUANNHAN q ON q.maqn = k.maqn
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
             WHERE (@tuNgay IS NULL OR k.ngaykham >= @tuNgay)
               AND (@denNgay IS NULL OR k.ngaykham <= @denNgay)
               AND (@madv IS NULL OR @madv = '' OR q.madv = @madv)
-            ORDER BY k.ngaykham DESC, k.makb DESC",
-            new { tuNgay, denNgay, madv = effMadv });
+              AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%' OR k.noi_dieu_tri LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT k.makb, k.maqn, q.hoten, q.capbac, q.madv, d.tendv AS donvi,
+                      k.ngaykham, k.canbenh, k.canbenh_enc, k.chihuyduyet,
+                      k.ketluanqy, k.ketluanqy_enc, k.tgvao, k.tgra,
+                      k.trangthai_luot, k.muc_riengtu, k.noi_dieu_tri
+               {fromWhere}",
+            "k.ngaykham DESC, k.makb DESC",
+            new { tuNgay, denNgay, madv = effMadv, search = search?.Trim() },
+            p, ps);
 
-        foreach (var r in list)
+        foreach (var r in paged.Items)
         {
             var plainCb = _security.DecryptField(r["canbenh_enc"]?.ToString()) ?? r["canbenh"]?.ToString();
             var plainKl = _security.DecryptField(r["ketluanqy_enc"]?.ToString()) ?? r["ketluanqy"]?.ToString();
@@ -327,7 +359,7 @@ public class SoDangKyController : BaseApiController
             r.Remove("canbenh_enc");
             r.Remove("ketluanqy_enc");
         }
-        return OkResult(list);
+        return OkPaged(paged);
     }
 
     [HttpGet("kham-benh/mb02")]
@@ -462,22 +494,35 @@ public class SoDangKyController : BaseApiController
     // Bao gồm: 02.03.01, 01.03.02, 03.03.03, 01.03.04, 01.03.05
     // ========================================================================
     [HttpGet("tiep-khach")]
-    public async Task<IActionResult> GetTiepKhach([FromQuery] DateTime? tuNgay = null, [FromQuery] DateTime? denNgay = null, [FromQuery] string? madv = null)
+    public async Task<IActionResult> GetTiepKhach(
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
+        [FromQuery] string? madv = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        [FromQuery] bool? all = null)
     {
+        var (p, ps) = ParsePaging(page, pageSize, all);
         var effMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : madv;
-        var list = await _db.QueryListAsync(@"
-            SELECT t.matk, t.maqn, q.hoten, q.capbac, q.madv, d.tendv AS lop,
-                   t.ngaytiep, t.giodi, t.giove, t.vitri, t.quanhe, t.ten_khach,
-                   t.gio_hen_ketthuc, t.chihuyduyet, t.trangthai_luot, t.ghichu
+        const string fromWhere = @"
             FROM dbo.DANGKYTIEPKHACH t
             INNER JOIN dbo.QUANNHAN q ON q.maqn = t.maqn
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
             WHERE (@tuNgay IS NULL OR t.ngaytiep >= @tuNgay)
               AND (@denNgay IS NULL OR t.ngaytiep <= @denNgay)
               AND (@madv IS NULL OR @madv = '' OR q.madv = @madv)
-            ORDER BY t.ngaytiep DESC, t.matk DESC",
-            new { tuNgay, denNgay, madv = effMadv });
-        return OkResult(list);
+              AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR t.ten_khach LIKE N'%' + @search + N'%' OR t.vitri LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT t.matk, t.maqn, q.hoten, q.capbac, q.madv, d.tendv AS lop,
+                      t.ngaytiep, t.giodi, t.giove, t.vitri, t.quanhe, t.ten_khach,
+                      t.gio_hen_ketthuc, t.chihuyduyet, t.trangthai_luot, t.ghichu
+               {fromWhere}",
+            "t.ngaytiep DESC, t.matk DESC",
+            new { tuNgay, denNgay, madv = effMadv, search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpGet("tiep-khach/mb03")]

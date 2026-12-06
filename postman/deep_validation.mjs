@@ -79,14 +79,16 @@ async function main() {
       return `${r.json.data.username} (${r.json.data.vaiTro})`;
     });
 
-    await runTest('DV02. CRUD Đơn vị (POST / PUT / CHECK constraint 400)', async () => {
+    await runTest('DV02. CRUD Đơn vị (POST / Auto-gen madv / PUT / CHECK constraint 400)', async () => {
       const c = await req('POST', '/api/don-vi', tokCh, { madv: 'DV06', tendv: 'CNTT 4', loaidv: 'Lớp' });
       assert(c.status === 200, c.text);
+      const autoCreate = await req('POST', '/api/don-vi', tokCh, { tendv: 'CNTT 5', loaidv: 'Lớp' });
+      assert(autoCreate.status === 200 && autoCreate.json.data.madv?.startsWith('DV'), `Auto madv failed: ${autoCreate.text}`);
       const u = await req('PUT', '/api/don-vi/DV06', tokCh, { madv: 'DV06', tendv: 'CNTT 4 (Cập nhật)', loaidv: 'Lớp' });
       assert(u.status === 200, u.text);
-      const badCheck = await req('POST', '/api/don-vi', tokCh, { madv: 'DV07', tendv: 'Sai loại', loaidv: 'Tiểu đoàn' });
+      const badCheck = await req('POST', '/api/don-vi', tokCh, { madv: 'DV08', tendv: 'Sai loại', loaidv: 'Tiểu đoàn' });
       assert(badCheck.status === 400, `Expected 400 on CHECK constraint, got ${badCheck.status}`);
-      return 'Thêm DV06, Sửa DV06 & Chặn CHECK 400';
+      return `Thêm DV06, Tự sinh ${autoCreate.json.data.madv}, Sửa DV06 & Chặn CHECK 400`;
     });
 
     await runTest('DV03. CRUD Thẻ ra ngoài (POST / PUT / Chặn đổi thẻ đang cấp sang Sẵn sàng)', async () => {
@@ -259,8 +261,22 @@ async function main() {
       return `Kế hoạch ${kh.json.data.makh}, Việc tồn #1 OK, Pseudonym=${pseudo.json.data[0].maGiaDanh}`;
     });
 
-    await runTest('DV11. Kiểm tra file Log vật lý (0 lỗi CRITICAL / 500 & Không có BOM rác giữa file)', async () => {
-      const sysLogs = await req('GET', '/api/kiem-soat/system-logs', tokCh);
+    await runTest('DV11. Kiểm tra Search + Paging tất cả endpoint list & file Log vật lý', async () => {
+      const pagingChecks = await Promise.all([
+        req('GET', '/api/don-vi?search=CNTT', tokCh),
+        req('GET', '/api/the-ra-ngoai?search=T01', tokCh),
+        req('GET', '/api/giao-ca?search=nội', tokCh),
+        req('GET', '/api/bien-dong?search=Chuyển', tokCh),
+        req('GET', '/api/bao-cao-thang?search=2026', tokCh),
+        req('GET', '/api/isr/trinh-sat?search=CNTT', tokCh),
+        req('GET', '/api/isr/canh-bao?page=1', tokCh),
+        req('GET', '/api/isr/ky-luat-gio?page=1', tokCh),
+        req('GET', '/api/kiem-soat/audit-logs?search=01', tokCh),
+        req('GET', '/api/sync/logs?page=1', tokCh),
+      ]);
+      assert(pagingChecks.every((r) => r.status === 200), `Search/Paging SQL error: ${pagingChecks.map((r) => r.status).join(',')}`);
+
+      const sysLogs = await req('GET', '/api/kiem-soat/system-logs?pageSize=200', tokCh);
       const errs500 = sysLogs.json.data.filter((l) => l.statusCode >= 500 || l.level === 'CRITICAL');
       assert(errs500.length === 0, `Có lỗi 500 trong log: ${JSON.stringify(errs500)}`);
 

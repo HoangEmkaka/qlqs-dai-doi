@@ -4,7 +4,7 @@ using Qlqs.Api.Infrastructure;
 
 namespace Qlqs.Api.Controllers;
 
-public record DonViDto(string Madv, string Tendv, string Loaidv);
+public record DonViDto(string? Madv, string Tendv, string Loaidv);
 public record TheRaNgoaiDto(string Sothe, string Tinhtrang);
 public record QuanNhanDto(
     string? Maqn,
@@ -36,27 +36,41 @@ public class DanhMucController : BaseApiController
 
     // ===================== B02. DONVI =====================
     [HttpGet("don-vi")]
-    public async Task<IActionResult> GetDonVi()
+    public async Task<IActionResult> GetDonVi([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync(@"
-            SELECT d.madv, d.tendv, d.loaidv,
-                   (SELECT COUNT(*) FROM dbo.QUANNHAN q WHERE q.madv = d.madv AND q.trangthai = N'Đang quản lý') AS quanSoHienTai
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.DONVI d
-            ORDER BY d.madv");
-        return OkResult(list);
+            WHERE (@search IS NULL OR @search = '' OR d.tendv LIKE N'%' + @search + N'%' OR d.loaidv LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT d.madv, d.tendv, d.loaidv,
+                      (SELECT COUNT(*) FROM dbo.QUANNHAN q WHERE q.madv = d.madv AND q.trangthai = N'Đang quản lý') AS quanSoHienTai
+               {fromWhere}",
+            "d.madv",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpPost("don-vi")]
     public async Task<IActionResult> CreateDonVi([FromBody] DonViDto dto)
     {
         RequireRoles(Roles.CommandOnly);
-        if (string.IsNullOrWhiteSpace(dto.Madv) || string.IsNullOrWhiteSpace(dto.Tendv))
-            throw AppException.BadRequest("Mã đơn vị và tên đơn vị không được để trống.");
+        if (string.IsNullOrWhiteSpace(dto.Tendv))
+            throw AppException.BadRequest("Tên đơn vị không được để trống.");
 
-        await _db.ExecuteAsync("INSERT INTO dbo.DONVI (madv, tendv, loaidv) VALUES (@Madv, @Tendv, @Loaidv)",
-            new { Madv = dto.Madv.Trim().ToUpperInvariant(), Tendv = dto.Tendv.Trim(), Loaidv = dto.Loaidv.Trim() });
-        await _audit.WriteAuditAsync(CurrentUser, "THEM_DON_VI", "DONVI", dto.Madv, $"Thêm đơn vị {dto.Tendv}");
-        return OkResult(new { madv = dto.Madv.Trim().ToUpperInvariant() }, "Thêm đơn vị thành công.");
+        var madv = await _db.RunInTransactionAsync(async (conn, tx) =>
+        {
+            var id = string.IsNullOrWhiteSpace(dto.Madv)
+                ? await _audit.NextCodeAsync(conn, tx, "DONVI", "madv", "DV", 2)
+                : dto.Madv.Trim().ToUpperInvariant();
+            await _db.ExecuteAsync("INSERT INTO dbo.DONVI (madv, tendv, loaidv) VALUES (@Madv, @Tendv, @Loaidv)",
+                new { Madv = id, Tendv = dto.Tendv.Trim(), Loaidv = dto.Loaidv.Trim() }, conn, tx);
+            await _audit.WriteAuditAsync(CurrentUser, "THEM_DON_VI", "DONVI", id, $"Thêm đơn vị {dto.Tendv.Trim()}", conn, tx);
+            return id;
+        });
+        return OkResult(new { madv }, "Thêm đơn vị thành công.");
     }
 
     [HttpPut("don-vi/{madv}")]
@@ -72,16 +86,23 @@ public class DanhMucController : BaseApiController
 
     // ===================== B01. THERANGOAI =====================
     [HttpGet("the-ra-ngoai")]
-    public async Task<IActionResult> GetTheRaNgoai()
+    public async Task<IActionResult> GetTheRaNgoai([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync(@"
-            SELECT t.sothe, t.tinhtrang, t.ma_qr,
-                   r.madkrn AS luotDangCap, q.hoten AS nguoiDangGiu, r.tghenve
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.THERANGOAI t
             LEFT JOIN dbo.DANGKYRANGOAI r ON r.sothe = t.sothe AND r.tgdi IS NOT NULL AND r.tgve IS NULL
             LEFT JOIN dbo.QUANNHAN q ON q.maqn = r.maqn
-            ORDER BY t.sothe");
-        return OkResult(list);
+            WHERE (@search IS NULL OR @search = '' OR t.sothe LIKE N'%' + @search + N'%' OR t.tinhtrang LIKE N'%' + @search + N'%' OR q.hoten LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT t.sothe, t.tinhtrang, t.ma_qr,
+                      r.madkrn AS luotDangCap, q.hoten AS nguoiDangGiu, r.tghenve
+               {fromWhere}",
+            "t.sothe",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpPost("the-ra-ngoai")]
@@ -113,34 +134,55 @@ public class DanhMucController : BaseApiController
         return OkResult(new { sothe }, "Cập nhật tình trạng thẻ thành công.");
     }
 
-    // ===================== B03. QUANNHAN (Kèm Bảo vệ Quyền riêng tư Mục 4.11) =====================
+    // ===================== B03. QUANNHAN (Kèm Bảo vệ Quyền riêng tư) =====================
     [HttpGet("quan-nhan")]
-    public async Task<IActionResult> GetQuanNhan([FromQuery] string? madv = null, [FromQuery] string? trangthai = null, [FromQuery] string? search = null, [FromQuery] bool chiDangCoMat = false)
+    public async Task<IActionResult> GetQuanNhan(
+        [FromQuery] string? madv = null,
+        [FromQuery] string? trangthai = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool chiDangCoMat = false,
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        [FromQuery] bool? all = null)
     {
+        var (p, ps) = ParsePaging(page, pageSize, all);
         var effectiveMadv = CurrentUser.VaiTro == Roles.LopTruong ? CurrentUser.MaDVPhamVi : madv;
-        var sdtBlind = (!string.IsNullOrWhiteSpace(search) && search.All(char.IsDigit) && search.Length >= 8)
-            ? _security.ComputeBlindIndex(search)
+        var cleanSearch = search?.Trim();
+        var sdtBlind = (!string.IsNullOrWhiteSpace(cleanSearch) && cleanSearch.All(char.IsDigit) && cleanSearch.Length >= 8)
+            ? _security.ComputeBlindIndex(cleanSearch)
             : null;
 
-        var list = await _db.QueryListAsync(@"
-            SELECT q.maqn, q.madv, d.tendv, q.hoten, q.capbac, q.doituong, q.chucvu,
-                   q.ngaysinh, q.quequan, q.sdt, q.quequan_enc, q.sdt_enc, q.trangthai,
-                   CASE
-                       WHEN EXISTS (SELECT 1 FROM dbo.DANGKYRANGOAI r WHERE r.maqn = q.maqn AND r.tgdi IS NOT NULL AND r.tgve IS NULL) THEN N'Đang ra ngoài'
-                       WHEN EXISTS (SELECT 1 FROM dbo.DANGKYKHAMBENH k WHERE k.maqn = q.maqn AND k.chihuyduyet IS NOT NULL AND k.tgra IS NULL) THEN N'Khám / Điều trị quân y'
-                       WHEN EXISTS (SELECT 1 FROM dbo.DANGKYTIEPKHACH t WHERE t.maqn = q.maqn AND t.giodi IS NOT NULL AND t.giove IS NULL) THEN N'Đang tiếp khách'
-                       WHEN EXISTS (SELECT 1 FROM dbo.CT_PHIEUHUYDONG c WHERE c.maqn = q.maqn AND c.tinhtrang = N'Đang thực hiện') THEN N'Đang làm nhiệm vụ'
-                       ELSE N'Có mặt'
-                   END AS tinhTrangHienTai
+        const string fromWhere = @"
             FROM dbo.QUANNHAN q
             INNER JOIN dbo.DONVI d ON d.madv = q.madv
             WHERE (@madv IS NULL OR @madv = '' OR q.madv = @madv)
               AND (@trangthai IS NULL OR @trangthai = '' OR q.trangthai = @trangthai)
-              AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR q.maqn LIKE N'%' + @search + N'%' OR (@blind IS NOT NULL AND q.sdt_blind_idx = @blind))
-            ORDER BY q.madv, q.maqn",
-            new { madv = effectiveMadv, trangthai, search, blind = sdtBlind });
+              AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR q.maqn LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%' OR q.capbac LIKE N'%' + @search + N'%' OR q.chucvu LIKE N'%' + @search + N'%' OR (@blind IS NOT NULL AND q.sdt_blind_idx = @blind))
+              AND (@chiDangCoMat = 0 OR (
+                    q.trangthai = N'Đang quản lý'
+                    AND NOT EXISTS (SELECT 1 FROM dbo.DANGKYRANGOAI r WHERE r.maqn = q.maqn AND r.tgdi IS NOT NULL AND r.tgve IS NULL)
+                    AND NOT EXISTS (SELECT 1 FROM dbo.DANGKYKHAMBENH k WHERE k.maqn = q.maqn AND k.chihuyduyet IS NOT NULL AND k.tgra IS NULL)
+                    AND NOT EXISTS (SELECT 1 FROM dbo.DANGKYTIEPKHACH t WHERE t.maqn = q.maqn AND t.giodi IS NOT NULL AND t.giove IS NULL)
+                    AND NOT EXISTS (SELECT 1 FROM dbo.CT_PHIEUHUYDONG c WHERE c.maqn = q.maqn AND c.tinhtrang = N'Đang thực hiện')
+              ))";
 
-        foreach (var row in list)
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT q.maqn, q.madv, d.tendv, q.hoten, q.capbac, q.doituong, q.chucvu,
+                      q.ngaysinh, q.quequan, q.sdt, q.quequan_enc, q.sdt_enc, q.trangthai,
+                      CASE
+                          WHEN EXISTS (SELECT 1 FROM dbo.DANGKYRANGOAI r WHERE r.maqn = q.maqn AND r.tgdi IS NOT NULL AND r.tgve IS NULL) THEN N'Đang ra ngoài'
+                          WHEN EXISTS (SELECT 1 FROM dbo.DANGKYKHAMBENH k WHERE k.maqn = q.maqn AND k.chihuyduyet IS NOT NULL AND k.tgra IS NULL) THEN N'Khám / Điều trị quân y'
+                          WHEN EXISTS (SELECT 1 FROM dbo.DANGKYTIEPKHACH t WHERE t.maqn = q.maqn AND t.giodi IS NOT NULL AND t.giove IS NULL) THEN N'Đang tiếp khách'
+                          WHEN EXISTS (SELECT 1 FROM dbo.CT_PHIEUHUYDONG c WHERE c.maqn = q.maqn AND c.tinhtrang = N'Đang thực hiện') THEN N'Đang làm nhiệm vụ'
+                          ELSE N'Có mặt'
+                      END AS tinhTrangHienTai
+               {fromWhere}",
+            "q.madv, q.maqn",
+            new { madv = effectiveMadv, trangthai, search = cleanSearch, blind = sdtBlind, chiDangCoMat = chiDangCoMat ? 1 : 0 },
+            p, ps);
+
+        foreach (var row in paged.Items)
         {
             var plainSdt = _security.DecryptField(row["sdt_enc"]?.ToString()) ?? row["sdt"]?.ToString();
             var plainQq = _security.DecryptField(row["quequan_enc"]?.ToString()) ?? row["quequan"]?.ToString();
@@ -152,12 +194,7 @@ public class DanhMucController : BaseApiController
             row.Remove("quequan_enc");
         }
 
-        if (chiDangCoMat)
-        {
-            list = list.Where(r => r["trangthai"]?.ToString() == "Đang quản lý" && r["tinhTrangHienTai"]?.ToString() == "Có mặt").ToList();
-        }
-
-        return OkResult(list);
+        return OkPaged(paged);
     }
 
     [HttpPost("quan-nhan")]
@@ -246,15 +283,22 @@ public class DanhMucController : BaseApiController
 
     // ===================== B10. TAIKHOAN =====================
     [HttpGet("tai-khoan")]
-    public async Task<IActionResult> GetTaiKhoan()
+    public async Task<IActionResult> GetTaiKhoan([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
         RequireRoles(Roles.Admin, Roles.ChiHuy);
-        var list = await _db.QueryListAsync(@"
-            SELECT t.matk, t.username, t.hoten_hienthi, t.vaitro, t.maqn, t.madv_phamvi, d.tendv, t.so_lan_sai, t.khoa_den, t.trangthai, t.ngay_tao
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.TAIKHOAN t
             LEFT JOIN dbo.DONVI d ON d.madv = t.madv_phamvi
-            ORDER BY t.matk");
-        return OkResult(list);
+            WHERE (@search IS NULL OR @search = '' OR t.username LIKE N'%' + @search + N'%' OR t.hoten_hienthi LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $@"SELECT t.matk, t.username, t.hoten_hienthi, t.vaitro, t.maqn, t.madv_phamvi, d.tendv, t.so_lan_sai, t.khoa_den, t.trangthai, t.ngay_tao
+               {fromWhere}",
+            "t.matk",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpPost("tai-khoan")]

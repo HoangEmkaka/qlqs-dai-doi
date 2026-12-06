@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Plus, Search, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface ColumnDef<T = any> {
@@ -6,6 +6,38 @@ export interface ColumnDef<T = any> {
   header: string;
   className?: string;
   render?: (row: T, index: number) => React.ReactNode;
+}
+
+export interface ServerPagination {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+}
+
+export type PagedMeta = Omit<ServerPagination, 'onPageChange'>;
+
+export function buildPagedUrl(base: string, page: number, search?: string, extraParams?: Record<string, string | undefined>): string {
+  const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('pageSize', '10');
+  if (search && search.trim()) params.set('search', search.trim());
+  if (extraParams) {
+    for (const [k, v] of Object.entries(extraParams)) {
+      if (v) params.set(k, v);
+    }
+  }
+  return `${base}${base.includes('?') ? '&' : '?'}${params.toString()}`;
+}
+
+export function normalizeMeta(meta: any, currentPage: number, rowCount: number) {
+  return {
+    page: meta?.page ?? currentPage,
+    pageSize: meta?.pageSize ?? 10,
+    total: meta?.total ?? rowCount,
+    totalPages: meta?.totalPages ?? Math.max(1, Math.ceil(rowCount / 10)),
+  };
 }
 
 interface ActionBtn {
@@ -28,13 +60,14 @@ interface DataTableProps<T = any> {
   filterSlot?: React.ReactNode;
   searchPlaceholder?: string;
   pageSize?: number;
+  serverPagination?: ServerPagination;
+  onSearchChange?: (query: string) => void;
   emptyText?: string;
 }
 
 export function DataTable<T extends Record<string, any>>({
   title,
   subtitle,
-  badgeCode,
   columns,
   data,
   loading = false,
@@ -43,26 +76,66 @@ export function DataTable<T extends Record<string, any>>({
   extraActions = [],
   filterSlot,
   searchPlaceholder = 'Tìm kiếm nhanh trong bảng...',
-  pageSize = 12,
+  pageSize = 10,
+  serverPagination,
+  onSearchChange,
   emptyText = 'Chưa có bản ghi nào phù hợp.',
 }: DataTableProps<T>) {
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
+  const [clientPage, setClientPage] = useState(1);
+  const debounceRef = useRef<number | null>(null);
 
   const filtered = useMemo(() => {
+    if (onSearchChange) return data;
     const q = query.trim().toLowerCase();
     if (!q) return data;
     return data.filter((row) =>
       Object.values(row).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(q))
     );
-  }, [data, query]);
+  }, [data, query, onSearchChange]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const paged = useMemo(
-    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
-    [filtered, safePage, pageSize]
-  );
+  const effectivePageSize = serverPagination ? serverPagination.pageSize : pageSize;
+  const totalCount = serverPagination ? serverPagination.total : filtered.length;
+  const totalPages = serverPagination
+    ? Math.max(1, serverPagination.totalPages)
+    : Math.max(1, Math.ceil(filtered.length / effectivePageSize));
+  const safePage = serverPagination
+    ? Math.min(Math.max(1, serverPagination.page), totalPages)
+    : Math.min(clientPage, totalPages);
+
+  const paged = useMemo(() => {
+    if (serverPagination) return filtered;
+    return filtered.slice((safePage - 1) * effectivePageSize, safePage * effectivePageSize);
+  }, [filtered, safePage, effectivePageSize, serverPagination]);
+
+  const goToPage = (nextPage: number) => {
+    const target = Math.min(Math.max(1, nextPage), totalPages);
+    if (serverPagination) {
+      serverPagination.onPageChange(target);
+    } else {
+      setClientPage(target);
+    }
+  };
+
+  const handleSearchInput = (value: string) => {
+    setQuery(value);
+    if (onSearchChange) {
+      if (debounceRef.current) window.clearTimeout(debounceRef.current);
+      debounceRef.current = window.setTimeout(() => {
+        onSearchChange(value);
+      }, 260);
+    } else {
+      setClientPage(1);
+    }
+  };
+
+  const pageNumbers = useMemo(() => {
+    const pages: number[] = [];
+    const start = Math.max(1, safePage - 2);
+    const end = Math.min(totalPages, safePage + 2);
+    for (let p = start; p <= end; p++) pages.push(p);
+    return pages;
+  }, [safePage, totalPages]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -70,14 +143,9 @@ export function DataTable<T extends Record<string, any>>({
       <div className="px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-gradient-to-r from-slate-50 to-white">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            {badgeCode && (
-              <span className="px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 rounded-md">
-                {badgeCode}
-              </span>
-            )}
             <h2 className="text-base sm:text-lg font-bold text-slate-900">{title}</h2>
             <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-              {filtered.length} bản ghi
+              {totalCount} bản ghi
             </span>
           </div>
           {subtitle && <p className="text-xs text-slate-500 mt-1">{subtitle}</p>}
@@ -125,10 +193,7 @@ export function DataTable<T extends Record<string, any>>({
           <input
             type="text"
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => handleSearchInput(e.target.value)}
             placeholder={searchPlaceholder}
             className="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600"
           />
@@ -167,7 +232,7 @@ export function DataTable<T extends Record<string, any>>({
                   {columns.map((col) => (
                     <td key={col.key} className={`px-4 py-2.5 align-middle text-slate-800 ${col.className ?? ''}`}>
                       {col.render
-                        ? col.render(row, (safePage - 1) * pageSize + idx)
+                        ? col.render(row, (safePage - 1) * effectivePageSize + idx)
                         : (row[col.key] ?? <span className="text-slate-300">—</span>)}
                     </td>
                   ))}
@@ -179,29 +244,47 @@ export function DataTable<T extends Record<string, any>>({
       </div>
 
       {/* Phân trang */}
-      {totalPages > 1 && (
-        <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/40 flex items-center justify-between text-xs text-slate-600">
+      {totalCount > 0 && (
+        <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/40 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <span>
-            Trang <strong>{safePage}</strong> / {totalPages} (Tổng {filtered.length} dòng)
+            Trang <strong>{safePage}</strong> / {totalPages} · Hiển thị {paged.length}/{totalCount} dòng ({effectivePageSize} dòng/trang)
           </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={safePage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 hover:bg-slate-100"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              disabled={safePage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="p-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 hover:bg-slate-100"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Trang trước"
+                disabled={safePage <= 1}
+                onClick={() => goToPage(safePage - 1)}
+                className="p-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 hover:bg-slate-100"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              {pageNumbers.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => goToPage(p)}
+                  className={`min-w-7 px-2 py-1 rounded-lg border text-xs font-semibold transition ${
+                    p === safePage
+                      ? 'bg-emerald-700 border-emerald-700 text-white'
+                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-label="Trang sau"
+                disabled={safePage >= totalPages}
+                onClick={() => goToPage(safePage + 1)}
+                className="p-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 hover:bg-slate-100"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

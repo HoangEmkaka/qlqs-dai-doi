@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Printer, CheckCircle, FileCheck2 } from 'lucide-react';
 import { api, localDateInput, localDateTimeInput, UserInfo } from '../api/client';
-import { DataTable } from '../components/shared/DataTable';
-import { FormModal, FormField, StatusBadge, inputCls } from '../components/shared/FormModal';
+import { DataTable, PagedMeta, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
+import { FormModal, FormField, StatusBadge, getDisplayLabel, inputCls } from '../components/shared/FormModal';
 import { PrintModal } from '../components/shared/PrintModal';
+
+const EMPTY_META: PagedMeta = { page: 1, pageSize: 10, total: 0, totalPages: 1 };
 
 export function BaoCaoGiaoCaThangView({
   mode,
@@ -16,17 +18,25 @@ export function BaoCaoGiaoCaThangView({
 }) {
   const [loading, setLoading] = useState(false);
 
-  // MB04 state
+  // Báo cáo quân số ngày state
   const [doiChieu, setDoiChieu] = useState<any[]>([]);
   const [dsMb04, setDsMb04] = useState<any[]>([]);
+  const [mb04Page, setMb04Page] = useState(1);
+  const [mb04Search, setMb04Search] = useState('');
+  const [mb04Meta, setMb04Meta] = useState<PagedMeta>(EMPTY_META);
+
   const [mb04Detail, setMb04Detail] = useState<any>(null);
   const [baoLopOpen, setBaoLopOpen] = useState(false);
   const [chotMb04Open, setChotMb04Open] = useState(false);
   const [baoLopForm, setBaoLopForm] = useState({ madv: user.maDVPhamVi || 'DV01', qsTongBao: 4, qsComatBao: 3, qsVangBao: 1, chitietVangBao: '' });
   const [chotForm, setChotForm] = useState({ thoiDiem: localDateTimeInput(0), mocBc: '22h', lydoDieuChinh: '', ghichu: '' });
 
-  // MB05 state
+  // Giao ca state
   const [dsGiaoCa, setDsGiaoCa] = useState<any[]>([]);
+  const [gcPage, setGcPage] = useState(1);
+  const [gcSearch, setGcSearch] = useState('');
+  const [gcMeta, setGcMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [gcOpen, setGcOpen] = useState(false);
   const [gcPrint, setGcPrint] = useState<any>(null);
   const [kiemTraModal, setKiemTraModal] = useState<any>(null);
@@ -44,10 +54,18 @@ export function BaoCaoGiaoCaThangView({
     bangiaososach: '',
   });
 
-  // QT07 (MB08 + MB07) state
+  // Biến động & Báo cáo tháng state
   const [qt07Tab, setQt07Tab] = useState<'mb08' | 'mb07'>('mb08');
   const [bienDong, setBienDong] = useState<any[]>([]);
+  const [bdPage, setBdPage] = useState(1);
+  const [bdSearch, setBdSearch] = useState('');
+  const [bdMeta, setBdMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [baoCaoThang, setBaoCaoThang] = useState<any[]>([]);
+  const [bctPage, setBctPage] = useState(1);
+  const [bctSearch, setBctSearch] = useState('');
+  const [bctMeta, setBctMeta] = useState<PagedMeta>(EMPTY_META);
+
   const [soldiers, setSoldiers] = useState<any[]>([]);
   const [donVi, setDonVi] = useState<any[]>([]);
   const [bdOpen, setBdOpen] = useState(false);
@@ -71,27 +89,45 @@ export function BaoCaoGiaoCaThangView({
   const isCommand = user.vaiTro === 'ADMIN' || user.vaiTro === 'BP3_CHIHUY';
   const isDutyOrCmd = isCommand || user.vaiTro === 'BP1_TRUCBAN';
 
+  const loadMb04List = async (p = mb04Page, s = mb04Search) => {
+    const res = await api.get(buildPagedUrl('/bao-cao-ngay', p, s));
+    setDsMb04(res.data || []);
+    setMb04Meta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
+  const loadGiaoCaList = async (p = gcPage, s = gcSearch) => {
+    const res = await api.get(buildPagedUrl('/giao-ca', p, s));
+    setDsGiaoCa(res.data || []);
+    setGcMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
+  const loadBienDongList = async (p = bdPage, s = bdSearch) => {
+    const res = await api.get(buildPagedUrl('/bien-dong', p, s));
+    setBienDong(res.data || []);
+    setBdMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
+  const loadBaoCaoThangList = async (p = bctPage, s = bctSearch) => {
+    const res = await api.get(buildPagedUrl('/bao-cao-thang', p, s));
+    setBaoCaoThang(res.data || []);
+    setBctMeta(normalizeMeta(res.meta, p, (res.data || []).length));
+  };
+
   const load = async () => {
     setLoading(true);
     try {
       if (mode === 'mb04') {
-        const [dc, list] = await Promise.all([api.get('/bao-cao-ngay/doi-chieu'), api.get('/bao-cao-ngay')]);
+        const [dc, dv] = await Promise.all([api.get('/bao-cao-ngay/doi-chieu'), api.get('/don-vi?pageSize=200')]);
         setDoiChieu(dc.data?.chiTietDonVi || []);
-        setDsMb04(list.data || []);
+        setDonVi(dv.data || []);
+        await loadMb04List();
       } else if (mode === 'mb05') {
-        const res = await api.get('/giao-ca');
-        setDsGiaoCa(res.data || []);
+        await loadGiaoCaList();
       } else {
-        const [bd, bct, qn, dv] = await Promise.all([
-          api.get('/bien-dong'),
-          api.get('/bao-cao-thang'),
-          api.get('/quan-nhan'),
-          api.get('/don-vi'),
-        ]);
-        setBienDong(bd.data || []);
-        setBaoCaoThang(bct.data || []);
+        const [qn, dv] = await Promise.all([api.get('/quan-nhan?pageSize=200'), api.get('/don-vi?pageSize=200')]);
         setSoldiers(qn.data || []);
         setDonVi(dv.data || []);
+        await Promise.all([loadBienDongList(), loadBaoCaoThangList()]);
       }
     } catch (e: any) {
       notify(e.message, 'err');
@@ -104,14 +140,45 @@ export function BaoCaoGiaoCaThangView({
     load();
   }, [mode]);
 
-  // =================== RENDER MB04 ===================
+  useEffect(() => {
+    if (mode !== 'mb04') return;
+    setLoading(true);
+    loadMb04List(mb04Page, mb04Search)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [mb04Page, mb04Search]);
+
+  useEffect(() => {
+    if (mode !== 'mb05') return;
+    setLoading(true);
+    loadGiaoCaList(gcPage, gcSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [gcPage, gcSearch]);
+
+  useEffect(() => {
+    if (mode !== 'qt07') return;
+    setLoading(true);
+    loadBienDongList(bdPage, bdSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [bdPage, bdSearch]);
+
+  useEffect(() => {
+    if (mode !== 'qt07') return;
+    setLoading(true);
+    loadBaoCaoThangList(bctPage, bctSearch)
+      .catch((e: any) => notify(e.message, 'err'))
+      .finally(() => setLoading(false));
+  }, [bctPage, bctSearch]);
+
+  // =================== BÁO CÁO QUÂN SỐ NGÀY ===================
   if (mode === 'mb04') {
     return (
       <div className="space-y-5">
         <DataTable
-          badgeCode="01.04.01 · ĐỐI CHIẾU LỚP"
-          title="Đối Chiếu Quân Số Các Lớp Báo Lên Với Sổ Nghiệp Vụ Hệ Thống"
-          subtitle="Phát hiện tự động chênh lệch giữa số liệu Lớp trưởng báo cáo và các lượt chưa kết thúc trên MB01, MB02, MB03, MB06"
+          title="Đối Chiếu Quân Số Các Lớp Báo Lên Với Sổ Nghiệp Vụ"
+          subtitle="Tự động đối chiếu số liệu Lớp trưởng báo cáo với các lượt đăng ký vắng mặt hiện hành"
           loading={loading}
           onRefresh={load}
           data={doiChieu}
@@ -128,12 +195,13 @@ export function BaoCaoGiaoCaThangView({
           primaryAction={
             isDutyOrCmd
               ? {
-                  label: 'Chốt Sổ tổng hợp MB04 (22h / 13h30)',
+                  label: 'Chốt Báo cáo quân số ngày',
                   onClick: () => setChotMb04Open(true),
                 }
               : undefined
           }
           columns={[
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'donVi', header: 'Đơn vị', className: 'font-bold' },
             { key: 'qsCong', header: 'QS Hệ thống', className: 'text-center font-semibold' },
             { key: 'cmCong', header: 'Có mặt HT', className: 'text-center text-emerald-700 font-bold' },
@@ -152,16 +220,24 @@ export function BaoCaoGiaoCaThangView({
         />
 
         <DataTable
-          badgeCode="QT04 · MB04 SNAPSHOT"
-          title="Danh Sách Sổ Tổng Hợp Báo Cáo Quân Số Đã Chốt (Mốc 22h & 13h30)"
-          subtitle="Mỗi bản chốt gắn mã kiểm tra toàn vẹn SHA-256; sửa số liệu sau khi chốt bắt buộc tạo Phiên bản điều chỉnh mới"
+          title="Danh Sách Báo Cáo Quân Số Ngày Đã Chốt"
+          subtitle="Lưu trữ bản chốt theo mốc 22h và 13h30; cập nhật sau khi chốt sẽ tự động tạo phiên bản điều chỉnh mới"
           loading={loading}
+          onRefresh={() => loadMb04List()}
           data={dsMb04}
+          onSearchChange={(q) => {
+            setMb04Search(q);
+            setMb04Page(1);
+          }}
+          serverPagination={{
+            ...mb04Meta,
+            onPageChange: (p) => setMb04Page(p),
+          }}
           columns={[
-            { key: 'mabc', header: 'Mã báo cáo', className: 'font-mono text-xs font-bold' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'ngay_bc', header: 'Ngày BC' },
             { key: 'moc_bc', header: 'Mốc chốt', render: (r) => <StatusBadge value={r.moc_bc} /> },
-            { key: 'phien_ban', header: 'Phiên bản', render: (r) => <span className="font-bold">V{r.phien_ban}</span> },
+            { key: 'phien_ban', header: 'Phiên bản', render: (r) => <span className="font-bold">Lần {r.phien_ban}</span> },
             { key: 'tong_qs', header: 'Tổng QS', className: 'text-center font-bold' },
             { key: 'tong_comat', header: 'Có mặt', className: 'text-center text-emerald-700 font-bold' },
             { key: 'tong_vang', header: 'Vắng', className: 'text-center text-amber-700 font-bold' },
@@ -187,7 +263,7 @@ export function BaoCaoGiaoCaThangView({
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Ký & In MB04
+                  <Printer className="w-3.5 h-3.5" /> Ký & In báo cáo
                 </button>
               ),
             },
@@ -212,8 +288,20 @@ export function BaoCaoGiaoCaThangView({
             }
           }}
         >
-          <FormField label="Mã đơn vị / Lớp" required>
-            <input className={inputCls} value={baoLopForm.madv} disabled={user.vaiTro === 'BP2_LOPTRUONG'} onChange={(e) => setBaoLopForm({ ...baoLopForm, madv: e.target.value })} required />
+          <FormField label="Đơn vị / Lớp" required>
+            <select
+              className={inputCls}
+              value={baoLopForm.madv}
+              disabled={user.vaiTro === 'BP2_LOPTRUONG'}
+              onChange={(e) => setBaoLopForm({ ...baoLopForm, madv: e.target.value })}
+              required
+            >
+              {donVi.map((d) => (
+                <option key={d.madv} value={d.madv}>
+                  {d.tendv}
+                </option>
+              ))}
+            </select>
           </FormField>
           <div className="grid grid-cols-3 gap-3">
             <FormField label="Tổng quân số" required>
@@ -231,18 +319,18 @@ export function BaoCaoGiaoCaThangView({
           </FormField>
         </FormModal>
 
-        {/* Modal Chốt MB04 */}
+        {/* Modal Chốt báo cáo ngày */}
         <FormModal
           open={chotMb04Open}
           onClose={() => setChotMb04Open(false)}
-          title="Chốt Sổ Tổng Hợp Báo Cáo Quân Số Hằng Ngày (MB04)"
-          subtitle="Hệ thống tự động lưu Snapshot bất biến và sinh mã kiểm tra toàn vẹn SHA-256"
+          title="Chốt Báo Cáo Quân Số Hằng Ngày"
+          subtitle="Lưu bản chốt số liệu toàn đại đội kèm chữ ký toàn vẹn"
           size="md"
           onSubmit={async (e) => {
             e.preventDefault();
             try {
               const res = await api.post('/bao-cao-ngay/chot', chotForm);
-              notify(res.message || 'Đã chốt sổ tổng hợp MB04.');
+              notify(res.message || 'Đã chốt báo cáo quân số ngày.');
               setChotMb04Open(false);
               load();
             } catch (err: any) {
@@ -256,12 +344,12 @@ export function BaoCaoGiaoCaThangView({
             </FormField>
             <FormField label="Mốc báo cáo" required>
               <select className={inputCls} value={chotForm.mocBc} onChange={(e) => setChotForm({ ...chotForm, mocBc: e.target.value })}>
-                <option value="22h">Mốc 22 giờ (01.04.02)</option>
-                <option value="13h30">Mốc 13 giờ 30 hôm sau (01.04.03)</option>
+                <option value="22h">Mốc 22 giờ tối</option>
+                <option value="13h30">Mốc 13 giờ 30 hôm sau</option>
               </select>
             </FormField>
           </div>
-          <FormField label="Lý do điều chỉnh (Bắt buộc nếu chốt lại phiên bản V2, V3...)">
+          <FormField label="Lý do điều chỉnh (Nếu chốt lại phiên bản mới)">
             <input className={inputCls} value={chotForm.lydoDieuChinh} onChange={(e) => setChotForm({ ...chotForm, lydoDieuChinh: e.target.value })} placeholder="Để trống nếu chốt lần đầu..." />
           </FormField>
           <FormField label="Ghi chú báo cáo">
@@ -269,15 +357,14 @@ export function BaoCaoGiaoCaThangView({
           </FormField>
         </FormModal>
 
-        {/* Modal In & Ký xác nhận MB04 */}
+        {/* Modal In & Ký xác nhận báo cáo ngày */}
         <PrintModal
           open={!!mb04Detail}
           onClose={() => setMb04Detail(null)}
-          formCode="MB04"
           title="SỔ TỔNG HỢP BÁO CÁO QUÂN SỐ HẰNG NGÀY"
           subtitle={
             mb04Detail
-              ? `Mã: ${mb04Detail.baoCao.mabc} · Ngày: ${mb04Detail.baoCao.ngay_bc} · Mốc: ${mb04Detail.baoCao.moc_bc} · SHA256: ${String(mb04Detail.baoCao.integrity_hash).slice(0, 16)}...`
+              ? `Ngày: ${mb04Detail.baoCao.ngay_bc} · Mốc: ${getDisplayLabel(mb04Detail.baoCao.moc_bc)} · Phiên bản: ${mb04Detail.baoCao.phien_ban}`
               : ''
           }
           leftSignLabel={`TRỰC BAN (${mb04Detail?.baoCao?.hotenTrucBan || ''})`}
@@ -292,7 +379,7 @@ export function BaoCaoGiaoCaThangView({
                     onClick={async () => {
                       try {
                         await api.post(`/bao-cao-ngay/${mb04Detail.baoCao.mabc}/chihuy-ky`);
-                        notify('Trực chỉ huy đã ký xác nhận Sổ tổng hợp MB04 (03.04.06).');
+                        notify('Trực chỉ huy đã ký xác nhận báo cáo quân số.');
                         const updated = await api.get(`/bao-cao-ngay/${mb04Detail.baoCao.mabc}`);
                         setMb04Detail(updated.data);
                         load();
@@ -302,7 +389,7 @@ export function BaoCaoGiaoCaThangView({
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl"
                   >
-                    <FileCheck2 className="w-4 h-4" /> Trực chỉ huy Ký xác nhận (03.04.06)
+                    <FileCheck2 className="w-4 h-4" /> Trực chỉ huy Ký xác nhận
                   </button>
                 </div>
               )}
@@ -311,15 +398,15 @@ export function BaoCaoGiaoCaThangView({
                 <thead className="bg-slate-100">
                   <tr>
                     <th className="border border-slate-400 p-1.5">Đơn vị</th>
-                    <th className="border border-slate-400 p-1.5">QS SQ</th>
-                    <th className="border border-slate-400 p-1.5">QS HV</th>
-                    <th className="border border-slate-400 p-1.5">QS (+)</th>
-                    <th className="border border-slate-400 p-1.5">CM SQ</th>
-                    <th className="border border-slate-400 p-1.5">CM HV</th>
-                    <th className="border border-slate-400 p-1.5">CM (+)</th>
-                    <th className="border border-slate-400 p-1.5">Vắng (+)</th>
+                    <th className="border border-slate-400 p-1.5">QS Sĩ quan</th>
+                    <th className="border border-slate-400 p-1.5">QS Học viên</th>
+                    <th className="border border-slate-400 p-1.5">Tổng QS</th>
+                    <th className="border border-slate-400 p-1.5">CM Sĩ quan</th>
+                    <th className="border border-slate-400 p-1.5">CM Học viên</th>
+                    <th className="border border-slate-400 p-1.5">Tổng có mặt</th>
+                    <th className="border border-slate-400 p-1.5">Tổng vắng</th>
                     <th className="border border-slate-400 p-1.5">Lý do vắng</th>
-                    <th className="border border-slate-400 p-1.5">Lớp trưởng xác nhận (02.04.05)</th>
+                    <th className="border border-slate-400 p-1.5">Lớp trưởng xác nhận</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -343,7 +430,7 @@ export function BaoCaoGiaoCaThangView({
                             onClick={async () => {
                               try {
                                 await api.post(`/bao-cao-ngay/${mb04Detail.baoCao.mabc}/lop-xac-nhan`, { madv: c.madv, dongY: true });
-                                notify(`Đã ký xác nhận đơn vị ${c.tendv} (02.04.05).`);
+                                notify(`Đã ký xác nhận đơn vị ${c.tendv}.`);
                                 const updated = await api.get(`/bao-cao-ngay/${mb04Detail.baoCao.mabc}`);
                                 setMb04Detail(updated.data);
                                 load();
@@ -377,21 +464,28 @@ export function BaoCaoGiaoCaThangView({
     );
   }
 
-  // =================== RENDER MB05 (GIAO CA) ===================
+  // =================== SỔ GIAO CA TRỰC BAN ===================
   if (mode === 'mb05') {
     return (
       <div className="space-y-4">
         <DataTable
-          badgeCode="QT05 · MB05"
           title="Sổ Giao Ca Trực Ban Đại Đội"
-          subtitle="Tự động điền quân số, lý do vắng, nhiệm vụ đột xuất và bàn giao việc tồn giữa hai phiên trực"
+          subtitle="Tự động điền quân số, lý do vắng, nhiệm vụ đột xuất và bàn giao công việc giữa hai phiên trực"
           loading={loading}
-          onRefresh={load}
+          onRefresh={() => loadGiaoCaList()}
           data={dsGiaoCa}
+          onSearchChange={(q) => {
+            setGcSearch(q);
+            setGcPage(1);
+          }}
+          serverPagination={{
+            ...gcMeta,
+            onPageChange: (p) => setGcPage(p),
+          }}
           primaryAction={
             isDutyOrCmd
               ? {
-                  label: 'Lập Sổ giao ca mới (01.05.01)',
+                  label: 'Lập Sổ giao ca mới',
                   onClick: async () => {
                     try {
                       const res = await api.get('/giao-ca/tu-dong-tong-hop');
@@ -417,7 +511,7 @@ export function BaoCaoGiaoCaThangView({
               : undefined
           }
           columns={[
-            { key: 'magc', header: 'Mã GC', className: 'font-mono font-bold text-xs' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'ngaygiao', header: 'Thời điểm giao' },
             { key: 'hotenGiao', header: 'Trực ban giao', className: 'font-semibold' },
             { key: 'hotenNhan', header: 'Trực ban nhận' },
@@ -440,7 +534,7 @@ export function BaoCaoGiaoCaThangView({
                         }}
                         className="px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800 rounded-lg hover:bg-amber-100"
                       >
-                        Kiểm tra (01.05.02)
+                        Kiểm tra thực tế
                       </button>
                       <button
                         type="button"
@@ -448,7 +542,7 @@ export function BaoCaoGiaoCaThangView({
                           try {
                             const nhanMaqn = r.matbgiao === 'QN05' ? 'QN12' : 'QN05';
                             await api.post(`/giao-ca/${r.magc}/nhan-phien`, { matbnhan: nhanMaqn });
-                            notify('Đã ký nhận phiên trực (01.05.03).');
+                            notify('Đã ký nhận phiên trực.');
                             load();
                           } catch (err: any) {
                             notify(err.message, 'err');
@@ -466,7 +560,7 @@ export function BaoCaoGiaoCaThangView({
                       onClick={async () => {
                         try {
                           await api.post(`/giao-ca/${r.magc}/chihuy-ky`);
-                          notify('Trực chỉ huy đã ký xác nhận Sổ giao ca (03.05.04).');
+                          notify('Trực chỉ huy đã ký xác nhận Sổ giao ca.');
                           load();
                         } catch (err: any) {
                           notify(err.message, 'err');
@@ -485,7 +579,7 @@ export function BaoCaoGiaoCaThangView({
                     }}
                     className="px-2.5 py-1 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 inline-flex items-center gap-1"
                   >
-                    <Printer className="w-3 h-3" /> MB05
+                    <Printer className="w-3 h-3" /> In sổ
                   </button>
                 </div>
               ),
@@ -497,8 +591,8 @@ export function BaoCaoGiaoCaThangView({
         <FormModal
           open={gcOpen}
           onClose={() => setGcOpen(false)}
-          title="Lập Sổ Giao Ca Trực Ban (MB05 — 01.05.01)"
-          subtitle="Số liệu quân số, vắng mặt và việc tồn đã được hệ thống tự động điền từ các sổ nghiệp vụ"
+          title="Lập Sổ Giao Ca Trực Ban"
+          subtitle="Số liệu quân số, vắng mặt và việc tồn được tự động tổng hợp từ các sổ đăng ký"
           size="xl"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -548,11 +642,11 @@ export function BaoCaoGiaoCaThangView({
           </FormField>
         </FormModal>
 
-        {/* Modal Kiểm tra giao ca 01.05.02 */}
+        {/* Modal Kiểm tra giao ca */}
         <FormModal
           open={!!kiemTraModal}
           onClose={() => setKiemTraModal(null)}
-          title={`Kiểm tra thực tế nội dung giao ca (${kiemTraModal?.magc})`}
+          title={`Kiểm tra thực tế nội dung giao ca (${kiemTraModal?.ngaygiao || ''})`}
           size="md"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -566,7 +660,7 @@ export function BaoCaoGiaoCaThangView({
             }
           }}
         >
-          <FormField label="Kết quả đối chiếu thực tế (Quân số, Thẻ K01, Sổ sách)">
+          <FormField label="Kết quả đối chiếu thực tế (Quân số, Thẻ ra ngoài, Sổ sách)">
             <select className={inputCls} value={kiemTraForm.khopThucTe ? 'true' : 'false'} onChange={(e) => setKiemTraForm({ ...kiemTraForm, khopThucTe: e.target.value === 'true' })}>
               <option value="true">Khớp hoàn toàn với thực tế</option>
               <option value="false">Phát hiện chênh lệch (Chặn nhận phiên để xác minh)</option>
@@ -579,11 +673,10 @@ export function BaoCaoGiaoCaThangView({
           )}
         </FormModal>
 
-        {/* Modal In MB05 */}
+        {/* Modal In Sổ Giao Ca */}
         <PrintModal
           open={!!gcPrint}
           onClose={() => setGcPrint(null)}
-          formCode="MB05"
           title="SỔ GIAO CA TRỰC BAN"
           subtitle={gcPrint ? `Ngày: ${gcPrint.soGiaoCa.Ngay}` : ''}
           leftSignLabel={`TRỰC BAN GIAO (${gcPrint?.soGiaoCa?.TrucBanGiaoPhien || ''})`}
@@ -606,45 +699,52 @@ export function BaoCaoGiaoCaThangView({
     );
   }
 
-  // =================== RENDER QT07 (MB08 + MB07) ===================
+  // =================== BIẾN ĐỘNG & BÁO CÁO THÁNG ===================
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <button
           type="button"
           onClick={() => setQt07Tab('mb08')}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold ${qt07Tab === 'mb08' ? 'bg-emerald-700 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
         >
-          03.07.01–02 · Quyết định biến động quân nhân (MB08)
+          Quyết định biến động quân nhân
         </button>
         <button
           type="button"
           onClick={() => setQt07Tab('mb07')}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold ${qt07Tab === 'mb07' ? 'bg-emerald-700 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
         >
-          01.07.03–04 · Báo cáo quân số & biến động tháng (MB07)
+          Báo cáo quân số & biến động tháng
         </button>
       </div>
 
       {qt07Tab === 'mb08' ? (
         <DataTable
-          badgeCode="QT07 · MB08"
           title="Sổ Theo Dõi Quyết Định Biến Động Quân Nhân"
-          subtitle="Tự động kiểm tra ràng buộc loại biến động và chặn Điều chuyển đi nếu quân nhân còn giữ thẻ hoặc đang vắng chưa kết thúc"
+          subtitle="Tự động kiểm tra ràng buộc loại biến động và ngăn điều chuyển nếu quân nhân còn giữ thẻ hoặc đang vắng chưa kết thúc"
           loading={loading}
-          onRefresh={load}
+          onRefresh={() => loadBienDongList()}
           data={bienDong}
+          onSearchChange={(q) => {
+            setBdSearch(q);
+            setBdPage(1);
+          }}
+          serverPagination={{
+            ...bdMeta,
+            onPageChange: (p) => setBdPage(p),
+          }}
           primaryAction={
             isCommand
               ? {
-                  label: 'Lưu Quyết định biến động (MB08)',
+                  label: 'Thêm quyết định biến động',
                   onClick: () => {
                     setBdForm({
                       maqn: soldiers[0]?.maqn || '',
                       loaibd: 'Chuyển lớp',
                       soqd: '',
                       ngayhieuluc: localDateInput(),
-                      madvmoi: 'DV02',
+                      madvmoi: donVi[0]?.madv || 'DV02',
                       chucvumoi: '',
                       ghichu: '',
                       hotenMoi: '',
@@ -657,7 +757,7 @@ export function BaoCaoGiaoCaThangView({
               : undefined
           }
           columns={[
-            { key: 'mabd', header: 'Mã BĐ', className: 'font-mono font-bold text-xs' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'soqd', header: 'Số quyết định', className: 'font-semibold' },
             { key: 'ngayhieuluc', header: 'Ngày hiệu lực' },
             { key: 'hoten', header: 'Họ và tên', className: 'font-semibold' },
@@ -676,7 +776,7 @@ export function BaoCaoGiaoCaThangView({
                     onClick={async () => {
                       try {
                         await api.post(`/bien-dong/${r.mabd}/ap-dung`);
-                        notify('Đã áp dụng biến động vào hồ sơ quân nhân (03.07.02).');
+                        notify('Đã áp dụng biến động vào hồ sơ quân nhân.');
                         load();
                       } catch (err: any) {
                         notify(err.message, 'err');
@@ -692,15 +792,22 @@ export function BaoCaoGiaoCaThangView({
         />
       ) : (
         <DataTable
-          badgeCode="QT07 · MB07"
           title="Danh Sách Báo Cáo Quân Số Và Biến Động Tháng"
-          subtitle="Tổng hợp 3 phần chuẩn MB07: (I) Quân số đầu/cuối kỳ, (II) Thống kê 6 chỉ tiêu vắng mặt, (III) Danh sách biến động"
+          subtitle="Tổng hợp quân số đầu/cuối kỳ, tình hình vắng mặt trong kỳ và danh sách biến động quân nhân"
           loading={loading}
-          onRefresh={load}
+          onRefresh={() => loadBaoCaoThangList()}
           data={baoCaoThang}
+          onSearchChange={(q) => {
+            setBctSearch(q);
+            setBctPage(1);
+          }}
+          serverPagination={{
+            ...bctMeta,
+            onPageChange: (p) => setBctPage(p),
+          }}
           extraActions={[
             {
-              label: 'Xem thử số liệu tháng 10/2026 (Đối chiếu BT3)',
+              label: 'Xem thử số liệu tháng 10/2026',
               icon: <Printer className="w-4 h-4" />,
               onClick: async () => {
                 const res = await api.get('/bao-cao-thang/xem-truoc?tuNgay=2026-10-01&denNgay=2026-10-31');
@@ -711,13 +818,13 @@ export function BaoCaoGiaoCaThangView({
           primaryAction={
             isDutyOrCmd
               ? {
-                  label: 'Lập Báo cáo tháng mới (01.07.03)',
+                  label: 'Lập Báo cáo tháng mới',
                   onClick: () => setBctOpen(true),
                 }
               : undefined
           }
           columns={[
-            { key: 'mabc_thang', header: 'Mã BC', className: 'font-mono font-bold text-xs' },
+            { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
             { key: 'sohieu_bc', header: 'Số hiệu báo cáo', className: 'font-semibold' },
             { key: 'tu_ngay', header: 'Từ ngày' },
             { key: 'den_ngay', header: 'Đến ngày' },
@@ -735,7 +842,7 @@ export function BaoCaoGiaoCaThangView({
                       onClick={async () => {
                         try {
                           await api.post(`/bao-cao-thang/${r.mabc_thang}/duyet`, { dongY: true });
-                          notify('Đã ký duyệt Báo cáo tháng MB07 gửi Tiểu đoàn 1 (03.07.04).');
+                          notify('Đã ký duyệt Báo cáo tháng.');
                           load();
                         } catch (err: any) {
                           notify(err.message, 'err');
@@ -761,7 +868,7 @@ export function BaoCaoGiaoCaThangView({
                     }}
                     className="px-2.5 py-1 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg inline-flex items-center gap-1"
                   >
-                    <Printer className="w-3.5 h-3.5" /> Xem / In MB07
+                    <Printer className="w-3.5 h-3.5" /> Xem / In báo cáo
                   </button>
                 </div>
               ),
@@ -770,11 +877,11 @@ export function BaoCaoGiaoCaThangView({
         />
       )}
 
-      {/* Modal Lưu MB08 */}
+      {/* Modal Lưu Quyết Định Biến Động */}
       <FormModal
         open={bdOpen}
         onClose={() => setBdOpen(false)}
-        title="Lưu Trích Quyết Định Biến Động Quân Nhân (MB08)"
+        title="Lưu Quyết Định Biến Động Quân Nhân"
         size="lg"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -808,7 +915,7 @@ export function BaoCaoGiaoCaThangView({
               <option value="">-- Lập hồ sơ quân nhân mới --</option>
               {soldiers.map((s) => (
                 <option key={s.maqn} value={s.maqn}>
-                  {s.maqn} — {s.hoten} ({s.tendv})
+                  {s.hoten} ({s.tendv})
                 </option>
               ))}
             </select>
@@ -823,8 +930,8 @@ export function BaoCaoGiaoCaThangView({
                 <div className="grid grid-cols-2 gap-2">
                   <input className={inputCls} value={bdForm.capbacMoi} onChange={(e) => setBdForm({ ...bdForm, capbacMoi: e.target.value })} />
                   <select className={inputCls} value={bdForm.doituongMoi} onChange={(e) => setBdForm({ ...bdForm, doituongMoi: e.target.value })}>
-                    <option value="HV">HV</option>
-                    <option value="SQ">SQ</option>
+                    <option value="HV">Học viên</option>
+                    <option value="SQ">Sĩ quan</option>
                   </select>
                 </div>
               </FormField>
@@ -851,11 +958,11 @@ export function BaoCaoGiaoCaThangView({
         </div>
       </FormModal>
 
-      {/* Modal Lập MB07 */}
+      {/* Modal Lập Báo Cáo Tháng */}
       <FormModal
         open={bctOpen}
         onClose={() => setBctOpen(false)}
-        title="Lập Báo Cáo Quân Số Và Biến Động Tháng (MB07)"
+        title="Lập Báo Cáo Quân Số Và Biến Động Tháng"
         size="md"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -879,11 +986,10 @@ export function BaoCaoGiaoCaThangView({
         </div>
       </FormModal>
 
-      {/* Modal Xem/In MB07 */}
+      {/* Modal Xem/In Báo Cáo Tháng */}
       <PrintModal
         open={!!mb07Preview}
         onClose={() => setMb07Preview(null)}
-        formCode="MB07"
         title="BÁO CÁO QUÂN SỐ VÀ BIẾN ĐỘNG THÁNG"
         subtitle={mb07Preview?.thongTin ? `Số hiệu: ${mb07Preview.thongTin.SoHieuBaoCao} · Kỳ báo cáo: ${mb07Preview.thongTin.TuNgay} đến ${mb07Preview.thongTin.DenNgay}` : ''}
         leftSignLabel={`NGƯỜI LẬP (${mb07Preview?.thongTin?.NguoiLap || ''})`}

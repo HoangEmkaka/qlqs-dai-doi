@@ -100,7 +100,61 @@ public class NangCaoController : BaseApiController
             surveillance = new { dangRaNgoai = liveOut, dangDieuTri = longHospital },
             intelligence = new { cumBenhLy = medicalClusters, thongKeKyLuatGio = lateStats },
             canhBao = alerts
-        }, "Tổng hợp dữ liệu trung tâm ISR (Reconnaissance - Surveillance - Intelligence).");
+        }, "Tổng hợp dữ liệu trung tâm giám sát và cảnh báo.");
+    }
+
+    [HttpGet("isr/trinh-sat")]
+    public async Task<IActionResult> GetIsrTrinhSat([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
+    {
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
+            FROM dbo.ISR_DIEMDANH_TRINHSAT t
+            LEFT JOIN dbo.DONVI d ON d.madv = t.madv
+            WHERE (@search IS NULL OR @search = '' OR d.tendv LIKE N'%' + @search + N'%' OR t.vi_tri LIKE N'%' + @search + N'%' OR t.ket_luan LIKE N'%' + @search + N'%' OR t.nguoi_thuchien LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $"SELECT t.*, d.tendv {fromWhere}",
+            "t.thoigian DESC",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
+    }
+
+    [HttpGet("isr/canh-bao")]
+    public async Task<IActionResult> GetIsrCanhBao([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
+    {
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
+            FROM dbo.ISR_CANHBAO_TINHBAO c
+            LEFT JOIN dbo.DONVI d ON d.madv = c.madv
+            WHERE (@search IS NULL OR @search = '' OR c.tieu_de LIKE N'%' + @search + N'%' OR c.noi_dung LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $"SELECT c.*, d.tendv {fromWhere}",
+            "c.da_xuly ASC, c.thoigian DESC",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
+    }
+
+    [HttpGet("isr/ky-luat-gio")]
+    public async Task<IActionResult> GetIsrKyLuatGio([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
+    {
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        var rows = await _db.QueryListAsync(@"
+            SELECT q.maqn, q.hoten, d.tendv AS lop,
+                   COUNT(*) AS tongLuotRaNgoai,
+                   SUM(CASE WHEN r.tgve > r.tghenve OR (r.tgve IS NULL AND r.tghenve < GETDATE()) THEN 1 ELSE 0 END) AS soLanViPhamGio
+            FROM dbo.DANGKYRANGOAI r
+            INNER JOIN dbo.QUANNHAN q ON q.maqn = r.maqn
+            INNER JOIN dbo.DONVI d ON d.madv = q.madv
+            WHERE r.tgdi IS NOT NULL
+              AND (@search IS NULL OR @search = '' OR q.hoten LIKE N'%' + @search + N'%' OR d.tendv LIKE N'%' + @search + N'%')
+            GROUP BY q.maqn, q.hoten, d.tendv
+            ORDER BY soLanViPhamGio DESC, tongLuotRaNgoai DESC",
+            new { search = search?.Trim() });
+        var (items, meta) = PaginateList(rows, p, ps);
+        return OkResult(items, null, meta);
     }
 
     [HttpPost("isr/trinh-sat")]
@@ -196,15 +250,21 @@ public class NangCaoController : BaseApiController
     // MỤC 4.7. MÔ ĐUN HỖ TRỢ RA QUYẾT ĐỊNH (DSS) & KẾ HOẠCH VS THỰC TẾ
     // ========================================================================
     [HttpGet("ke-hoach-dss/ke-hoach")]
-    public async Task<IActionResult> GetKeHoach([FromQuery] DateTime? ngay = null)
+    public async Task<IActionResult> GetKeHoach([FromQuery] DateTime? ngay = null, [FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync(@"
-            SELECT k.*, d.tendv
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
             FROM dbo.KEHOACH_QUANSO k
             INNER JOIN dbo.DONVI d ON d.madv = k.madv
             WHERE (@ngay IS NULL OR k.ngay_kh = @ngay)
-            ORDER BY k.ngay_kh DESC, k.madv ASC", new { ngay });
-        return OkResult(list);
+              AND (@search IS NULL OR @search = '' OR d.tendv LIKE N'%' + @search + N'%' OR k.noi_dung_kehoach LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $"SELECT k.*, d.tendv {fromWhere}",
+            "k.ngay_kh DESC, k.madv ASC",
+            new { ngay, search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpPost("ke-hoach-dss/ke-hoach")]
@@ -242,8 +302,9 @@ public class NangCaoController : BaseApiController
     }
 
     [HttpGet("ke-hoach-dss/doi-chieu")]
-    public async Task<IActionResult> DoiChieuKeHoachVaThucTe([FromQuery] DateTime? ngay = null)
+    public async Task<IActionResult> DoiChieuKeHoachVaThucTe([FromQuery] DateTime? ngay = null, [FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
+        var (p, ps) = ParsePaging(page, pageSize, all);
         var targetDate = (ngay ?? DateTime.Today).Date;
         var plans = await _db.QueryListAsync("SELECT * FROM dbo.KEHOACH_QUANSO WHERE ngay_kh = @ngay", new { ngay = targetDate });
         if (plans.Count == 0)
@@ -255,21 +316,24 @@ public class NangCaoController : BaseApiController
         var comparison = new List<object>();
         foreach (var a in actuals.Where(x => x["MaDV"]?.ToString() != "TONG"))
         {
+            var donVi = a["DonVi"]?.ToString() ?? "";
+            if (!string.IsNullOrWhiteSpace(search) && !donVi.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
             var madv = a["MaDV"]!.ToString()!;
             var qs = Convert.ToInt32(a["QS_Cong"]);
             var cmThucTe = Convert.ToInt32(a["CM_Cong"]);
             var vangThucTe = Convert.ToInt32(a["Vang_Cong"]);
             var tyleThucTe = qs > 0 ? Math.Round(cmThucTe * 100.0 / qs, 1) : 100.0;
 
-            planMap.TryGetValue(madv, out var p);
-            int tyleMin = p != null ? Convert.ToInt32(p["tyle_comat_min"]) : 80;
+            planMap.TryGetValue(madv, out var planRow);
+            int tyleMin = planRow != null ? Convert.ToInt32(planRow["tyle_comat_min"]) : 80;
             int qsKeHoachMin = (int)Math.Ceiling(qs * tyleMin / 100.0);
             int doLechNguoi = cmThucTe - qsKeHoachMin;
             double doLechPhanTram = Math.Round(tyleThucTe - tyleMin, 1);
 
             string danhGia = doLechNguoi < 0 ? "VI_PHAM_DINH_MUC" : (doLechNguoi == 0 ? "SAT_NGUONG" : "DAM_BAO_TOT");
             string khuyenNghiDss = doLechNguoi < 0
-                ? $"CẢNH BÁO ĐỘ LỆCH ÂM ({doLechNguoi} đ/c): Tạm dừng duyệt ra ngoài mới tại {a["DonVi"]}, đôn đốc quân nhân quá giờ trở về!"
+                ? $"CẢNH BÁO ĐỘ LỆCH ÂM ({doLechNguoi} đ/c): Tạm dừng duyệt ra ngoài mới tại {donVi}, đôn đốc quân nhân quá giờ trở về!"
                 : (doLechNguoi == 0
                     ? $"Đang chạm sát ngưỡng kế hoạch ({tyleMin}%): Chỉ duyệt trường hợp khám bệnh hoặc việc thật sự khẩn cấp."
                     : $"Quân số khả dụng dư +{doLechNguoi} đ/c so với định mức: Có thể ưu tiên huy động nhiệm vụ hoặc duyệt ra ngoài.");
@@ -277,9 +341,9 @@ public class NangCaoController : BaseApiController
             comparison.Add(new
             {
                 madv,
-                donVi = a["DonVi"],
-                cheDoTruc = p?["che_do_truc"] ?? "THUONG_XUYEN",
-                noiDungKeHoach = p?["noi_dung_kehoach"] ?? "Duy trì chế độ ngày",
+                donVi,
+                cheDoTruc = planRow?["che_do_truc"] ?? "THUONG_XUYEN",
+                noiDungKeHoach = planRow?["noi_dung_kehoach"] ?? "Duy trì chế độ ngày",
                 quanSoBienChe = qs,
                 tyLeKeHoachMin = tyleMin,
                 quanSoKeHoachMin = qsKeHoachMin,
@@ -288,13 +352,14 @@ public class NangCaoController : BaseApiController
                 tyLeThucTe = tyleThucTe,
                 doLechNguoi,
                 doLechPhanTram,
-                hanMucRaNgoaiMax = p?["hanmuc_rangoai_max"] ?? 2,
+                hanMucRaNgoaiMax = planRow?["hanmuc_rangoai_max"] ?? 2,
                 danhGia,
                 khuyenNghiDss
             });
         }
 
-        return OkResult(comparison, "Đối chiếu độ lệch giữa Phân hệ Kế hoạch và Phân hệ Thực tế (Mục 4.7).");
+        var (items, meta) = PaginateList(comparison, p, ps);
+        return OkResult(items, "Đối chiếu độ lệch giữa Kế hoạch quân số và Thực tế.", meta);
     }
 
     [HttpGet("ke-hoach-dss/goi-y-duyet/{maqn}")]
@@ -505,44 +570,60 @@ public class NangCaoController : BaseApiController
     // MỤC 4.3, 4.4, 4.9, 4.10, 4.11: KIỂM SOÁT, RIÊNG TƯ, CHỊU TẢI & OFFLINE
     // ========================================================================
     [HttpGet("kiem-soat/audit-logs")]
-    public async Task<IActionResult> GetAuditLogs([FromQuery] int limit = 100)
+    public async Task<IActionResult> GetAuditLogs([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] int? limit = null, [FromQuery] bool? all = null)
     {
         RequireRoles(Roles.CommandAndDuty);
-        var logs = await _db.QueryListAsync($"SELECT TOP ({Math.Clamp(limit, 10, 500)}) * FROM dbo.NHATKY_KIEMSOAT ORDER BY id DESC");
+        var requestedSize = pageSize ?? limit;
+        var (p, ps) = ParsePaging(page, requestedSize, all);
+        const string fromWhere = @"
+            FROM dbo.NHATKY_KIEMSOAT
+            WHERE (@search IS NULL OR @search = '' OR username LIKE N'%' + @search + N'%' OR hanhdong LIKE N'%' + @search + N'%' OR chi_tiet LIKE N'%' + @search + N'%' OR bang_tacdong LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $"SELECT * {fromWhere}",
+            "id DESC",
+            new { search = search?.Trim() },
+            p, ps);
         var chainVerification = await _audit.VerifyAuditChainAsync();
-        return OkResult(new { verification = chainVerification, logs });
+        return OkResult(
+            new { verification = chainVerification, logs = paged.Items },
+            null,
+            new PaginationMeta(paged.Page, paged.PageSize, paged.Total, paged.TotalPages));
     }
 
     [HttpGet("kiem-soat/system-logs")]
-    public IActionResult GetSystemLogs()
+    public IActionResult GetSystemLogs([FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
         RequireRoles(Roles.CommandAndDuty);
-        return OkResult(_appLogger.GetRecentLogs(100), "Nhật ký vận hành & bắt lỗi hệ thống Backend.");
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        var logs = _appLogger.GetRecentLogs(200);
+        var (items, meta) = PaginateList(logs, p, ps);
+        return OkResult(items, "Nhật ký vận hành & bắt lỗi hệ thống.", meta);
     }
 
     [HttpGet("kiem-soat/dung-luong-csdl")]
-    public async Task<IActionResult> TinhDungLuongCsdl()
+    public async Task<IActionResult> TinhDungLuongCsdl([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        // Mục 4.3: Tính dung lượng CSDL sau n ngày (n = 365 ngày và n = 1825 ngày / 5 năm)
+        var (p, ps) = ParsePaging(page, pageSize, all);
         var tableSpecs = new (string bang, string yNghia, int rowBytes, double rowsPerDay, int baseRows)[]
         {
             ("THERANGOAI",       "Danh mục thẻ ra ngoài",        74,  0.02, 20),
             ("DONVI",            "Danh mục lớp / đơn vị",        104, 0.0,  6),
             ("QUANNHAN",         "Hồ sơ quân nhân đại đội",      580, 0.15, 120),
-            ("DANGKYRANGOAI",    "Sổ ra vào doanh trại MB01",    390, 12.0, 0),
-            ("DANGKYKHAMBENH",   "Sổ khám chữa bệnh MB02",       860, 3.0,  0),
-            ("DANGKYTIEPKHACH",  "Sổ tiếp khách MB03",           340, 4.0,  0),
-            ("GIAOCA",           "Sổ giao ca trực ban MB05",     2650,1.0,  0),
-            ("PHIEUHUYDONG",     "Phiếu huy động nhiệm vụ MB06", 780, 1.5,  0),
+            ("DANGKYRANGOAI",    "Sổ ra vào doanh trại",         390, 12.0, 0),
+            ("DANGKYKHAMBENH",   "Sổ khám chữa bệnh",            860, 3.0,  0),
+            ("DANGKYTIEPKHACH",  "Sổ tiếp khách",                340, 4.0,  0),
+            ("GIAOCA",           "Sổ giao ca trực ban",          2650,1.0,  0),
+            ("PHIEUHUYDONG",     "Phiếu huy động nhiệm vụ",      780, 1.5,  0),
             ("CT_PHIEUHUYDONG",  "Chi tiết quân nhân nhiệm vụ",  260, 8.0,  0),
-            ("BIENDONG",         "Quyết định biến động MB08",    490, 0.3,  120),
-            ("NHATKY_KIEMSOAT",  "Nhật ký kiểm soát Hash-Chain", 640, 65.0, 0),
-            ("BAOCAO_QUANSO_NGAY","Snapshot báo cáo ngày MB04",  420, 2.2,  0),
-            ("CT_BAOCAO_NGAY_DONVI","Chi tiết đơn vị trên MB04", 510, 11.0, 0)
+            ("BIENDONG",         "Quyết định biến động",         490, 0.3,  120),
+            ("NHATKY_KIEMSOAT",  "Nhật ký kiểm soát bảo mật",    640, 65.0, 0),
+            ("BAOCAO_QUANSO_NGAY","Báo cáo quân số ngày",        420, 2.2,  0),
+            ("CT_BAOCAO_NGAY_DONVI","Chi tiết đơn vị trong báo cáo ngày", 510, 11.0, 0)
         };
 
-        const double indexFactor = 1.4; // Hệ số chỉ mục & không gian dư trang dữ liệu
-        var details = tableSpecs.Select(s =>
+        const double indexFactor = 1.4;
+        var allDetails = tableSpecs.Select(s =>
         {
             double bytes365 = (s.baseRows + s.rowsPerDay * 365) * s.rowBytes * indexFactor;
             double bytes5Y = (s.baseRows + s.rowsPerDay * 1825) * s.rowBytes * indexFactor;
@@ -557,8 +638,16 @@ public class NangCaoController : BaseApiController
             };
         }).ToList();
 
-        double data1YMB = details.Sum(d => d.dungLuong1NamKB) / 1024.0;
-        double data5YMB = details.Sum(d => d.dungLuong5NamMB);
+        double data1YMB = allDetails.Sum(d => d.dungLuong1NamKB) / 1024.0;
+        double data5YMB = allDetails.Sum(d => d.dungLuong5NamMB);
+
+        var filteredDetails = string.IsNullOrWhiteSpace(search)
+            ? allDetails
+            : allDetails.Where(d =>
+                d.yNghia.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                d.tenBang.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var (pagedDetails, meta) = PaginateList(filteredDetails, p, ps);
 
         var actualCounts = await _db.QueryListAsync(@"
             SELECT t.name AS tenBang, SUM(p.rows) AS soDongHienTai
@@ -568,9 +657,9 @@ public class NangCaoController : BaseApiController
 
         return OkResult(new
         {
-            giaDinh = "Quy mô Đại đội 120 quân nhân, 6 đầu mối trực thuộc; hệ số chỉ mục/dư k = 1.4; cộng 30% Transaction Log và 2 bản sao lưu định kỳ.",
-            congThuc = "Dung lượng = Σ[(Bản ghi nền + Số bản ghi/ngày × n) × Kích thước bản ghi] × 1.4 + Log(30%) + Backup(200%)",
-            chiTietTheoBang = details,
+            giaDinh = "Quy mô Đại đội 120 quân nhân, 6 đầu mối trực thuộc; hệ số chỉ mục/dư 1.4; cộng 30% Transaction Log và 2 bản sao lưu định kỳ.",
+            congThuc = "Dung lượng = Tổng[(Bản ghi nền + Số bản ghi/ngày × số ngày) × Kích thước bản ghi] × 1.4 + Log(30%) + Backup(200%)",
+            chiTietTheoBang = pagedDetails,
             tongHop = new
             {
                 duLieuThuan1NamMB = Math.Round(data1YMB, 2),
@@ -579,7 +668,7 @@ public class NangCaoController : BaseApiController
                 tongHeThong5NamKemBackupMB = Math.Round(data5YMB * 3.3, 2)
             },
             soDongThucTeTrongDb = actualCounts
-        }, "Bảng đánh giá dung lượng CSDL sau 365 ngày và 5 năm (Mục 4.3).");
+        }, "Bảng đánh giá dung lượng dữ liệu sau 365 ngày và 5 năm.", meta);
     }
 
     [HttpGet("kiem-soat/privacy-inspection")]
@@ -717,10 +806,19 @@ public class NangCaoController : BaseApiController
     }
 
     [HttpGet("sync/logs")]
-    public async Task<IActionResult> GetOfflineSyncLogs()
+    public async Task<IActionResult> GetOfflineSyncLogs([FromQuery] string? search = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null, [FromQuery] bool? all = null)
     {
-        var list = await _db.QueryListAsync("SELECT TOP 50 * FROM dbo.SYNC_OFFLINE_LOG ORDER BY id DESC");
-        return OkResult(list);
+        var (p, ps) = ParsePaging(page, pageSize, all);
+        const string fromWhere = @"
+            FROM dbo.SYNC_OFFLINE_LOG
+            WHERE (@search IS NULL OR @search = '' OR loai_thaotac LIKE N'%' + @search + N'%' OR username LIKE N'%' + @search + N'%' OR thongbao_xungdot LIKE N'%' + @search + N'%')";
+        var paged = await _db.QueryPagedAsync(
+            $"SELECT COUNT(*) {fromWhere}",
+            $"SELECT * {fromWhere}",
+            "id DESC",
+            new { search = search?.Trim() },
+            p, ps);
+        return OkPaged(paged);
     }
 
     [HttpPost("sync/batch")]

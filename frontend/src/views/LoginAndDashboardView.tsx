@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, Users, UserCheck, UserMinus, CreditCard, AlertTriangle, LogIn } from 'lucide-react';
 import { api, UserInfo } from '../api/client';
-import { DataTable } from '../components/shared/DataTable';
-import { StatusBadge, inputCls } from '../components/shared/FormModal';
+import { DataTable, buildPagedUrl, normalizeMeta } from '../components/shared/DataTable';
+import { StatusBadge, getDisplayLabel, inputCls } from '../components/shared/FormModal';
 
 export function LoginView({ onLoginSuccess, notify }: { onLoginSuccess: (token: string, user: UserInfo) => void; notify: (msg: string, type?: 'ok' | 'err') => void }) {
   const [username, setUsername] = useState('chihuy_viet');
@@ -41,13 +41,13 @@ export function LoginView({ onLoginSuccess, notify }: { onLoginSuccess: (token: 
               Hệ Thống Quản Lý Quân Số Cấp Đại Đội
             </h1>
             <p className="text-sm text-emerald-100/80 mt-3 leading-relaxed">
-              Số hóa đồng bộ 7 quy trình nghiệp vụ (QT01–QT07), 8 mẫu biểu chuẩn (MB01–MB08), tích hợp Trung tâm ISR, Hỗ trợ ra quyết định (DSS), Tự động hóa chỉ huy và Bảo mật AES-256-GCM.
+              Số hóa đồng bộ quy trình quản lý quân số hằng ngày, sổ đăng ký ra vào, khám bệnh, tiếp khách, giao ca trực ban, nhiệm vụ đột xuất và bảo mật thông tin quân nhân.
             </p>
           </div>
 
           <div className="mt-8 pt-5 border-t border-white/15 text-xs text-emerald-200/80 space-y-1">
-            <p>• Chạy độc lập 100% Local + Hỗ trợ Offline Queue</p>
-            <p>• Dữ liệu giả lập phục vụ học tập & vấn đáp</p>
+            <p>• Hoạt động độc lập tại đơn vị, hỗ trợ lưu tạm khi mất mạng</p>
+            <p>• Giao diện thống nhất, thao tác đơn giản trên mọi thiết bị</p>
           </div>
         </div>
 
@@ -80,7 +80,7 @@ export function LoginView({ onLoginSuccess, notify }: { onLoginSuccess: (token: 
           {demoAccounts.length > 0 && (
             <div className="mt-6 pt-5 border-t border-slate-200">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
-                Đăng nhập nhanh theo 3 bộ phận DFD (Mật khẩu: 123456)
+                Chọn nhanh vai trò sử dụng (Mật khẩu mặc định: 123456)
               </p>
               <div className="grid sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
                 {demoAccounts.map((acc) => (
@@ -93,13 +93,13 @@ export function LoginView({ onLoginSuccess, notify }: { onLoginSuccess: (token: 
                     }}
                     className="text-left p-2.5 rounded-xl border border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/50 transition group"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900 group-hover:text-emerald-800">{acc.username}</span>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                        {acc.vaitro}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900 group-hover:text-emerald-800 truncate">{acc.hoten_hienthi}</span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">
+                        {getDisplayLabel(acc.vaitro)}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">{acc.hoten_hienthi}</p>
+                    <p className="text-[11px] text-slate-500 truncate mt-0.5">Tài khoản: {acc.username}</p>
                   </button>
                 ))}
               </div>
@@ -114,12 +114,21 @@ export function LoginView({ onLoginSuccess, notify }: { onLoginSuccess: (token: 
 export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 'ok' | 'err') => void; onNavigate: (tab: string) => void }) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [alertPage, setAlertPage] = useState(1);
+  const [alertSearch, setAlertSearch] = useState('');
+  const [alertMeta, setAlertMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 1 });
 
-  const load = async () => {
+  const load = async (page = alertPage, search = alertSearch) => {
     setLoading(true);
     try {
-      const res = await api.get('/dashboard/summary');
-      setData(res.data);
+      const [sumRes, alertRes] = await Promise.all([
+        api.get('/dashboard/summary'),
+        api.get(buildPagedUrl('/isr/canh-bao', page, search)),
+      ]);
+      setData(sumRes.data);
+      setAlerts(alertRes.data || []);
+      setAlertMeta(normalizeMeta(alertRes.meta, page, (alertRes.data || []).length));
     } catch (e: any) {
       notify(e.message, 'err');
     } finally {
@@ -128,8 +137,8 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    load(alertPage, alertSearch);
+  }, [alertPage, alertSearch]);
 
   const units: any[] = data?.unitBreakdown || [];
   const tongRow = units.find((u) => u.MaDV === 'TONG') || {};
@@ -151,7 +160,7 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
           </div>
           <p className="text-2xl font-extrabold text-slate-900 mt-1">{tongRow.QS_Cong ?? 0}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            SQ: <strong>{tongRow.QS_SQ ?? 0}</strong> · HV: <strong>{tongRow.QS_HV ?? 0}</strong>
+            Sĩ quan: <strong>{tongRow.QS_SQ ?? 0}</strong> · Học viên: <strong>{tongRow.QS_HV ?? 0}</strong>
           </p>
         </div>
 
@@ -162,7 +171,7 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
           </div>
           <p className="text-2xl font-extrabold text-emerald-700 mt-1">{tongRow.CM_Cong ?? 0}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            SQ: <strong>{tongRow.CM_SQ ?? 0}</strong> · HV: <strong>{tongRow.CM_HV ?? 0}</strong>
+            Sĩ quan: <strong>{tongRow.CM_SQ ?? 0}</strong> · Học viên: <strong>{tongRow.CM_HV ?? 0}</strong>
           </p>
         </div>
 
@@ -202,14 +211,13 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
 
       {/* Bảng 1: Tổng hợp quân số thời gian thực theo từng đơn vị */}
       <DataTable
-        badgeCode="LIVE · MB04"
         title="Bảng Tổng Hợp Quân Số Thực Tế Theo Đơn Vị"
         subtitle={`Thời điểm máy chủ: ${data?.serverTime || '—'} · Nhiệm vụ trong doanh trại vẫn tính có mặt, nhiệm vụ ngoài doanh trại tính vắng`}
         loading={loading}
-        onRefresh={load}
+        onRefresh={() => load()}
         data={units}
         columns={[
-          { key: 'TT', header: 'TT', className: 'w-12 text-center font-semibold' },
+          { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
           {
             key: 'DonVi',
             header: 'Đơn vị',
@@ -219,25 +227,25 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
               </span>
             ),
           },
-          { key: 'QS_SQ', header: 'QS (SQ)', className: 'text-center' },
-          { key: 'QS_HV', header: 'QS (HV)', className: 'text-center' },
+          { key: 'QS_SQ', header: 'QS Sĩ quan', className: 'text-center' },
+          { key: 'QS_HV', header: 'QS Học viên', className: 'text-center' },
           {
             key: 'QS_Cong',
-            header: 'Quân số (+)',
+            header: 'Tổng QS',
             className: 'text-center font-bold bg-slate-50',
           },
-          { key: 'CM_SQ', header: 'CM (SQ)', className: 'text-center text-emerald-700' },
-          { key: 'CM_HV', header: 'CM (HV)', className: 'text-center text-emerald-700' },
+          { key: 'CM_SQ', header: 'CM Sĩ quan', className: 'text-center text-emerald-700' },
+          { key: 'CM_HV', header: 'CM Học viên', className: 'text-center text-emerald-700' },
           {
             key: 'CM_Cong',
-            header: 'Có mặt (+)',
+            header: 'Tổng có mặt',
             className: 'text-center font-bold text-emerald-700 bg-emerald-50/40',
           },
-          { key: 'Vang_SQ', header: 'Vắng (SQ)', className: 'text-center text-amber-700' },
-          { key: 'Vang_HV', header: 'Vắng (HV)', className: 'text-center text-amber-700' },
+          { key: 'Vang_SQ', header: 'Vắng SQ', className: 'text-center text-amber-700' },
+          { key: 'Vang_HV', header: 'Vắng HV', className: 'text-center text-amber-700' },
           {
             key: 'Vang_Cong',
-            header: 'Vắng (+)',
+            header: 'Tổng vắng',
             className: 'text-center font-bold text-amber-700 bg-amber-50/40',
           },
           { key: 'LyDoVang', header: 'Họ tên & Lý do vắng', className: 'max-w-xs truncate' },
@@ -245,16 +253,23 @@ export function DashboardView({ notify, onNavigate }: { notify: (m: string, t?: 
         ]}
       />
 
-      {/* Bảng 2: Cảnh báo ISR đang hiệu lực */}
+      {/* Bảng 2: Cảnh báo giám sát đang hiệu lực */}
       <DataTable
-        badgeCode="ISR · SURVEILLANCE"
-        title="Danh Sách Cảnh Báo Giám Sát & Tình Báo Đang Hiệu Lực"
+        title="Danh Sách Cảnh Báo Giám Sát Đang Hiệu Lực"
         subtitle="Tự động phát hiện quá giờ hẹn trả thẻ, cụm ca bệnh bất thường và điều trị dài ngày"
         loading={loading}
-        data={data?.activeAlerts || []}
+        data={alerts}
+        onSearchChange={(q) => {
+          setAlertSearch(q);
+          setAlertPage(1);
+        }}
+        serverPagination={{
+          ...alertMeta,
+          onPageChange: (p) => setAlertPage(p),
+        }}
         columns={[
-          { key: 'macb', header: 'Mã CB', className: 'font-mono text-xs font-bold' },
-          { key: 'phan_loai_isr', header: 'Phân hệ ISR', render: (r) => <StatusBadge value={r.phan_loai_isr} /> },
+          { key: 'stt', header: 'STT', className: 'w-14 text-center font-semibold', render: (_r, i) => i + 1 },
+          { key: 'phan_loai_isr', header: 'Phân loại giám sát', render: (r) => <StatusBadge value={r.phan_loai_isr} /> },
           { key: 'muc_do', header: 'Mức độ', render: (r) => <StatusBadge value={r.muc_do} /> },
           { key: 'tieu_de', header: 'Nội dung cảnh báo', className: 'font-semibold' },
           { key: 'noi_dung', header: 'Chi tiết phát hiện', className: 'max-w-md' },
